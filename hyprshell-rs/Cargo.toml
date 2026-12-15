@@ -1,0 +1,41 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/hyprshell-theme",
+    "crates/hyprshell-core",
+    "crates/hyprshell-services",
+    "crates/hyprshell-ui-ring",
+    "crates/hyprshell-ui-island",
+    "crates/hyprshell-ui-workspaces",
+    "crates/hyprshell-daemon",
+    "crates/hyprshell-ctl",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+authors = ["HyprShell Contributors"]
+
+[workspace.dependencies]
+iced = { version = "0.14", features = ["canvas", "tokio", "advanced", "svg"] }
+iced_layershell = "0.19"
+tokio = { version = "1", features = ["full"] }
+zbus = { version = "5", default-features = false, features = ["tokio"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.8"
+chrono = "0.4"
+sysinfo = "0.33"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+thiserror = "2"
+anyhow = "1"
+futures-util = "0.3"
+directories = "6"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true

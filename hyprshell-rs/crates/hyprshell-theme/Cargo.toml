@@ -1,0 +1,7 @@
+[package]
+name = "hyprshell-theme"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+iced.workspace = true

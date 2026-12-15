@@ -1,0 +1,12 @@
+[package]
+name = "hyprshell-ctl"
+version.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "hyprshell-ctl"
+path = "src/main.rs"
+
+[dependencies]
+hyprshell-core = { path = "../hyprshell-core" }
+serde_json.workspace = true

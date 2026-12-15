@@ -1,0 +1,10 @@
+[package]
+name = "hyprshell-ui-island"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+hyprshell-core = { path = "../hyprshell-core" }
+hyprshell-theme = { path = "../hyprshell-theme" }
+iced.workspace = true
+chrono.workspace = true

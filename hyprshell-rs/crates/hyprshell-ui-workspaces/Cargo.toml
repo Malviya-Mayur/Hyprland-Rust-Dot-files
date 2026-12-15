@@ -1,0 +1,9 @@
+[package]
+name = "hyprshell-ui-workspaces"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+hyprshell-core = { path = "../hyprshell-core" }
+hyprshell-theme = { path = "../hyprshell-theme" }
+iced.workspace = true

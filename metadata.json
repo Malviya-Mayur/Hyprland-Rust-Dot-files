@@ -1,0 +1,6 @@
+{
+  "name": "HyprShell Rust Workbench",
+  "description": "Pure-Rust Hyprland desktop shell (iced + iced_layershell) with interactive matte preview, crate architecture guide, portable Arch Linux configs, and full Cargo workspace export.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

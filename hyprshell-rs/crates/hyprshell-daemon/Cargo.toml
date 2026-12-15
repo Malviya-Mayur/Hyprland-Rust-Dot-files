@@ -1,0 +1,24 @@
+[package]
+name = "hyprshell-daemon"
+version.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "hyprshell-daemon"
+path = "src/main.rs"
+
+[dependencies]
+hyprshell-core = { path = "../hyprshell-core" }
+hyprshell-theme = { path = "../hyprshell-theme" }
+hyprshell-services = { path = "../hyprshell-services" }
+hyprshell-ui-ring = { path = "../hyprshell-ui-ring" }
+hyprshell-ui-island = { path = "../hyprshell-ui-island" }
+hyprshell-ui-workspaces = { path = "../hyprshell-ui-workspaces" }
+iced.workspace = true
+iced_layershell.workspace = true
+tokio.workspace = true
+zbus.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+futures-util.workspace = true

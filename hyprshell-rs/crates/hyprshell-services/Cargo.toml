@@ -1,0 +1,15 @@
+[package]
+name = "hyprshell-services"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+hyprshell-core = { path = "../hyprshell-core" }
+tokio.workspace = true
+zbus.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sysinfo.workspace = true
+anyhow.workspace = true
+tracing.workspace = true
+futures-util.workspace = true

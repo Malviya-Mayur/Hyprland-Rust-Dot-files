@@ -1,0 +1,1487 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>HyprShell Unified (Radial + Island) - Matte</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#2C4A52',
+        'on-primary': '#FFFFFF',
+        'surface': '#1A1B1E',
+        'on-surface': '#E6E6E9',
+        'surface-container': '#232428',
+        'surface-raised': '#2C2D32',
+        'on-surface-variant': '#8B8D94',
+        'outline': '#383A42',
+        'matte-base': '#1A1B1E',
+        'matte-surface': '#232428',
+        'matte-raised': '#2C2D32',
+        'matte-text': '#E6E6E9',
+        'matte-muted': '#8B8D94',
+        'matte-accent': '#8FA895',
+        'matte-on-accent': '#141815',
+        'matte-border': '#34363D',
+        'matte-light-base': '#E2E4E9',
+        'matte-light-surface': '#F0F1F4',
+        'matte-light-raised': '#FFFFFF',
+        'matte-light-text': '#1A1B1E',
+        'matte-light-muted': '#52555E',
+        'matte-light-accent': '#3D6349',
+        'matte-light-on-accent': '#FFFFFF',
+        'matte-light-border': '#CFD2DA',
+        'glass-scrim': '#0E111C',
+        'glass-text': '#FFFFFF',
+        'glass-muted': '#D4DCF0',
+        'glass-accent': '#A5E8FF',
+        'glass-on-accent': '#0A1B24',
+        'success': '#2E6F4E',
+        'on-success': '#FFFFFF',
+        'warning': '#8C621F',
+        'on-warning': '#FFFFFF',
+        'error': '#9E3B3B',
+        'on-error': '#FFFFFF',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '16px',
+        'lg': '20px',
+        'xl': '24px',
+        '2xl': '28px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'hypr-gap': '10px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'bar-height': '40px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-sm': ['28px', { lineHeight: '34px', letterSpacing: '-0.4px', fontWeight: '600' }],
+        'headline-md': ['20px', { lineHeight: '26px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '-0.1px', fontWeight: '500' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'mono-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.16, 1, 0.3, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <style>
+    [hidden] { display: none !important; }
+    .matte-ring-shadow { filter: drop-shadow(0 16px 28px rgba(0, 0, 0, 0.55)); }
+    .matte-card {
+      background-color: #232428;
+      border: 1px solid #34363D;
+      box-shadow: -2px -2px 6px rgba(255, 255, 255, 0.03), 0 12px 24px rgba(0, 0, 0, 0.48);
+    }
+    .matte-hub {
+      background-color: #232428;
+      border: 1px solid #8FA895;
+      box-shadow: -2px -2px 6px rgba(255, 255, 255, 0.03), 0 12px 24px rgba(0, 0, 0, 0.50);
+    }
+    .matte-hub-morph {
+      background-color: #232428;
+      border: 1.5px solid #8FA895;
+      box-shadow: -2px -2px 8px rgba(255, 255, 255, 0.04), 0 16px 36px rgba(0, 0, 0, 0.56);
+    }
+    .wedge-path {
+      cursor: pointer;
+      transition: fill 120ms ease-out, stroke 120ms ease-out;
+    }
+    .wedge-path:hover {
+      fill: #2C2D32;
+    }
+    .subarc-path {
+      cursor: pointer;
+      transition: fill 120ms ease-out, stroke 120ms ease-out;
+    }
+    .subarc-path:hover {
+      stroke: #8FA895;
+    }
+    .dynamic-island {
+      background-color: #232428;
+      border: 1px solid #34363D;
+      box-shadow: -2px -2px 8px rgba(255, 255, 255, 0.04), 0 16px 40px rgba(0, 0, 0, 0.62);
+      transition: width 240ms cubic-bezier(0.22, 1, 0.36, 1),
+                  border-radius 240ms cubic-bezier(0.22, 1, 0.36, 1),
+                  border-color 180ms ease-out;
+    }
+    .dynamic-island:hover,
+    .dynamic-island:focus-within {
+      border-color: #8FA895;
+    }
+    @keyframes wavePulse {
+      0%, 100% { transform: scaleY(0.32); opacity: 0.72; }
+      50% { transform: scaleY(1); opacity: 1; }
+    }
+    .wave-bar {
+      width: 2.5px;
+      height: 15px;
+      border-radius: 9999px;
+      background-color: #8FA895;
+      transform-origin: center;
+      animation: wavePulse 860ms ease-in-out infinite;
+    }
+    .wave-bar:nth-child(2) { animation-delay: 130ms; height: 19px; }
+    .wave-bar:nth-child(3) { animation-delay: 260ms; height: 13px; }
+    .wave-bar:nth-child(4) { animation-delay: 390ms; height: 17px; }
+    .wave-bar:nth-child(5) { animation-delay: 520ms; height: 11px; }
+    .hub-scroll::-webkit-scrollbar {
+      width: 3px;
+    }
+    .hub-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .hub-scroll::-webkit-scrollbar-thumb {
+      background: #34363D;
+      border-radius: 9999px;
+    }
+    .hub-scroll::-webkit-scrollbar-thumb:hover {
+      background: #8FA895;
+    }
+  </style>
+</head>
+<body class="bg-matte-base text-matte-text font-body antialiased overflow-hidden select-none">
+  <div class="relative w-full min-h-[1024px] h-[1080px] flex items-center justify-center p-gutter-xl overflow-hidden" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <!-- Resting Desktop with 30% Dark Scrim when Overlay Active (Zero Blur) -->
+    <div class="absolute inset-0 pointer-events-none">
+      <img src="https://lh3.googleusercontent.com/aida/ALJJyrAtDHLiovBpgrImAu3_cHGue9IOZVlpQmL_DEYJ-wl7ecvwru3gdYdlhl87eX6lkbq5IuVcTNS69zL6h0jeIs3Kaa6GYC_0NLALydVvjr5yQ0XXee74E5-JI5XPgB-cLImTC61CWoPaRaEIP8TjqsiIn6vG5ch0QJ2hV5Y9R-YcnI_BJ899AoVvcYomK5CoiXyqCoIwkEK6AJdZlyXI3F9y1m2YU-hVDngVqfAfaPcHHerSPFofLKhslg" alt="Desktop wallpaper" class="w-full h-full object-cover">
+      <div id="workspace-windows" class="absolute inset-2 grid grid-cols-2 gap-gutter-sm transition-all duration-200">
+        <div class="rounded-md bg-matte-surface border border-matte-border"></div>
+        <div class="rounded-md bg-matte-surface border border-matte-border"></div>
+      </div>
+    </div>
+    <div id="desktop-scrim" class="absolute inset-0 bg-black/30 pointer-events-none"></div>
+
+    <!-- Zero-Footprint Workspace Indicator / Switcher (Right-Edge Vertical, Bordered, Compact) -->
+    <div id="workspace-switcher" class="group absolute right-2.5 top-1/2 -translate-y-1/2 z-40 py-1.5 px-1 rounded-full bg-matte-surface/85 border border-matte-border hover:border-matte-accent flex flex-col items-center gap-1.5 transition-all duration-150" title="Hover + Super + Scroll to Switch Workspace (or Alt + 1-5)">
+      <!-- Rendered dynamically by JS -->
+    </div>
+
+    <!-- Top-Left Unified Controls & Keyboard Legend -->
+    <div class="absolute top-6 left-6 z-40 matte-card px-3 py-1.5 rounded-lg flex items-center gap-2.5">
+      <button id="btn-toggle-ring" type="button" class="px-2 py-0.5 rounded bg-matte-raised border border-matte-accent text-matte-accent transition-colors">
+        <span data-design-text-token="mono-sm" class="font-mono text-mono-sm">Super + R</span>
+      </button>
+      <button id="btn-sim-super" type="button" class="px-2 py-0.5 rounded bg-matte-raised border border-matte-border text-matte-accent hover:border-matte-accent transition-colors">
+        <span data-design-text-token="mono-sm" class="font-mono text-mono-sm">Super (Tap)</span>
+      </button>
+      <span data-design-text-token="label-sm" class="font-label text-label-sm text-matte-text">Alt + ←/→ Wedge · ↑↓←→ Adjust · Click Island Hub · Esc Reset</span>
+      <button id="btn-sim-media" type="button" class="px-2.5 py-0.5 rounded bg-matte-base border border-matte-border text-matte-text hover:border-matte-accent transition-colors">
+        <span id="lbl-sim-media" data-design-text-token="label-sm" class="font-label text-label-sm">Play Audio</span>
+      </button>
+      <button id="btn-reset" type="button" class="px-2.5 py-0.5 rounded bg-matte-base border border-matte-border text-matte-muted hover:text-matte-text transition-colors">
+        <span data-design-text-token="label-sm" class="font-label text-label-sm">Reset</span>
+      </button>
+    </div>
+
+    <!-- Action Feedback Toast -->
+    <div id="launch-toast" class="hidden absolute top-6 right-6 z-40 matte-card px-4 py-2 rounded-full flex items-center gap-2.5">
+      <i data-lucide="check-circle-2" class="w-4 h-4 text-matte-accent" stroke-width="1.75"></i>
+      <span id="launch-toast-text" data-design-text-token="label-sm" class="font-label text-label-sm text-matte-text">Done</span>
+    </div>
+
+    <!-- Interactive 640x640 Radial Control Ring -->
+    <div id="radial-ring-container" class="relative z-10 w-[640px] h-[640px] flex items-center justify-center transition-opacity duration-150">
+      <svg id="ring-svg" viewBox="-40 -40 640 640" class="absolute inset-0 w-full h-full matte-ring-shadow" fill="none">
+        <!-- 6 Main Wedges -->
+        <path id="wedge-wifi" data-wedge="wifi" class="wedge-path" d="M 176.74 97.14 A 210 210 0 0 1 383.26 97.14 L 315.75 214.07 A 75 75 0 0 0 244.25 214.07 Z" fill="#232428" stroke="#34363D" stroke-width="1.2"></path>
+        <path id="wedge-bluetooth" data-wedge="bluetooth" class="wedge-path" d="M 386.73 99.14 A 210 210 0 0 1 489.99 278.00 L 354.97 278.00 A 75 75 0 0 0 319.22 216.07 Z" fill="#232428" stroke="#34363D" stroke-width="1.2"></path>
+        <path id="wedge-volume" data-wedge="volume" class="wedge-path" d="M 489.99 282.00 A 210 210 0 0 1 386.73 460.86 L 319.22 343.93 A 75 75 0 0 0 354.97 282.00 Z" fill="#232428" stroke="#34363D" stroke-width="1.2"></path>
+        <path id="wedge-brightness" data-wedge="brightness" class="wedge-path" d="M 383.26 462.86 A 210 210 0 0 1 176.74 462.86 L 244.25 345.93 A 75 75 0 0 0 315.75 345.93 Z" fill="#232428" stroke="#34363D" stroke-width="1.2"></path>
+        <path id="wedge-power" data-wedge="power" class="wedge-path" d="M 173.27 460.86 A 210 210 0 0 1 70.01 282.00 L 205.03 282.00 A 75 75 0 0 0 240.78 343.93 Z" fill="#232428" stroke="#34363D" stroke-width="1.2"></path>
+        <path id="wedge-dnd" data-wedge="dnd" class="wedge-path" d="M 70.01 278.00 A 210 210 0 0 1 173.27 99.14 L 240.78 216.07 A 75 75 0 0 0 205.03 278.00 Z" fill="#232428" stroke="#34363D" stroke-width="1.2"></path>
+
+        <!-- Dynamic Outer Value Arc (for Volume / Brightness) -->
+        <g id="value-arc-group" style="display: none;">
+          <path id="value-arc-track" d stroke="#34363D" stroke-width="6" stroke-linecap="round"></path>
+          <path id="value-arc-fill" d stroke="#8FA895" stroke-width="6" stroke-linecap="round"></path>
+        </g>
+
+        <!-- Concentric Power Profile Sub-Arc (for Power Profile) -->
+        <g id="power-subarc-group" style="display: none;">
+          <path id="subarc-perf" data-power="perf" class="subarc-path" d="M 161.29 469.96 A 224 224 0 0 1 110.95 426.95 L 59.59 471.56 A 292 292 0 0 0 125.25 527.63 Z" fill="#232428" stroke="#34363D" stroke-width="1.2"></path>
+          <path id="subarc-balanced" data-power="balanced" class="subarc-path" d="M 104.73 419.37 A 224 224 0 0 1 71.59 362.08 L 8.32 386.99 A 292 292 0 0 0 51.52 461.68 Z" fill="#8FA895" stroke="#8FA895" stroke-width="1.4"></path>
+          <path id="subarc-saver" data-power="saver" class="subarc-path" d="M 68.21 352.92 A 224 224 0 0 1 56.14 287.82 L -11.82 290.19 A 292 292 0 0 0 3.92 375.05 Z" fill="#232428" stroke="#34363D" stroke-width="1.2"></path>
+        </g>
+      </svg>
+
+      <!-- Power Profile Sub-Arc Labels -->
+      <div id="power-subarc-labels" class="absolute inset-0 pointer-events-none" style="display: none;">
+        <div class="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center gap-0.5" style="left: 66.3px; top: 367.0px;">
+          <i id="icon-saver" data-lucide="leaf" class="w-4 h-4 text-matte-muted" stroke-width="1.5"></i>
+          <span id="lbl-saver" data-design-text-token="label-sm" class="font-label text-label-sm text-matte-muted whitespace-nowrap">Saver</span>
+        </div>
+        <div class="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center gap-0.5" style="left: 96.6px; top: 449.0px;">
+          <i id="icon-balanced" data-lucide="gauge" class="w-4 h-4 text-matte-on-accent" stroke-width="1.75"></i>
+          <span id="lbl-balanced" data-design-text-token="label-sm" class="font-label text-label-sm text-matte-on-accent whitespace-nowrap">Balanced</span>
+        </div>
+        <div class="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center gap-0.5" style="left: 152.5px; top: 516.1px;">
+          <i id="icon-perf" data-lucide="flame" class="w-4 h-4 text-matte-muted" stroke-width="1.5"></i>
+          <span id="lbl-perf" data-design-text-token="label-sm" class="font-label text-label-sm text-matte-muted whitespace-nowrap">Perf</span>
+        </div>
+      </div>
+
+      <!-- Main Wedge Icons & Labels (+40px offset for 640x640 wrapper) -->
+      <div class="absolute inset-0 pointer-events-none">
+        <div class="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center gap-1" style="left: 320px; top: 177.5px;">
+          <i id="wicon-wifi" data-lucide="wifi" class="w-7 h-7 text-matte-muted" stroke-width="1.5"></i>
+          <span id="wlbl-wifi" data-design-text-token="label-sm" class="font-label text-label-sm text-matte-muted whitespace-nowrap">Wi-Fi</span>
+        </div>
+        <div class="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center gap-1" style="left: 443.4px; top: 248.8px;">
+          <i id="wicon-bluetooth" data-lucide="bluetooth" class="w-7 h-7 text-matte-muted" stroke-width="1.5"></i>
+          <span id="wlbl-bluetooth" data-design-text-token="label-sm" class="font-label text-label-sm text-matte-muted whitespace-nowrap">Bluetooth</span>
+        </div>
+        <div class="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center gap-1" style="left: 443.4px; top: 391.2px;">
+          <i id="wicon-volume" data-lucide="volume-2" class="w-7 h-7 text-matte-muted" stroke-width="1.5"></i>
+          <span id="wlbl-volume" data-design-text-token="label-sm" class="font-label text-label-sm text-matte-muted whitespace-nowrap">Volume</span>
+        </div>
+        <div class="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center gap-1" style="left: 320px; top: 462.5px;">
+          <i id="wicon-brightness" data-lucide="sun" class="w-7 h-7 text-matte-muted" stroke-width="1.5"></i>
+          <span id="wlbl-brightness" data-design-text-token="label-sm" class="font-label text-label-sm text-matte-muted whitespace-nowrap">Brightness</span>
+        </div>
+        <div class="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center gap-1" style="left: 196.6px; top: 391.2px;">
+          <i id="wicon-power" data-lucide="zap" class="w-7 h-7 text-matte-muted" stroke-width="1.5"></i>
+          <span id="wlbl-power" data-design-text-token="label-sm" class="font-label text-label-sm text-matte-muted whitespace-nowrap">Power Profile</span>
+        </div>
+        <div class="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center gap-1" style="left: 196.6px; top: 248.8px;">
+          <i id="wicon-dnd" data-lucide="bell-off" class="w-7 h-7 text-matte-muted" stroke-width="1.5"></i>
+          <span id="wlbl-dnd" data-design-text-token="label-sm" class="font-label text-label-sm text-matte-muted whitespace-nowrap">Do Not Disturb</span>
+        </div>
+      </div>
+
+      <!-- Center Hub (Morphs between 110px idle, 164px slider, and 184px list/detail) -->
+      <div id="center-hub" class="relative z-20 w-[110px] h-[110px] rounded-full matte-hub flex flex-col items-center justify-center text-center px-3 transition-all duration-150">
+        <!-- Rendered dynamically by JS -->
+      </div>
+    </div>
+
+    <!-- Unified Bottom-Center Dynamic Island -->
+    <div id="island-shell" class="dynamic-island absolute bottom-6 left-1/2 -translate-x-1/2 z-30 flex flex-col overflow-hidden">
+      <!-- Rendered dynamically by JS -->
+    </div>
+  </div>
+
+  <script>
+    const wedgeOrder = ['wifi', 'bluetooth', 'volume', 'brightness', 'power', 'dnd'];
+    const powerOrder = ['saver', 'balanced', 'perf'];
+
+    const apps = [
+      { id: 'ghostty', type: 'apps', name: 'Ghostty', desc: 'GPU-accelerated Wayland terminal', icon: 'terminal', shortcut: 'Super + Return' },
+      { id: 'neovim', type: 'apps', name: 'Neovim', desc: 'Hyperextensible modal code editor', icon: 'code-2', shortcut: 'nvim' },
+      { id: 'firefox', type: 'apps', name: 'Firefox', desc: 'Web browser · Wayland native', icon: 'globe', shortcut: 'Super + B' },
+      { id: 'obsidian', type: 'apps', name: 'Obsidian', desc: 'Markdown knowledge base & notes', icon: 'book-open', shortcut: 'obsidian' },
+      { id: 'files', type: 'apps', name: 'Thunar Files', desc: 'Fast file manager & archive browser', icon: 'folder', shortcut: 'Super + E' },
+      { id: 'spotify', type: 'apps', name: 'Spotify', desc: 'Music & podcast streaming', icon: 'music', shortcut: 'spotify' },
+    ];
+
+    const commands = [
+      { id: 'cmd-ring', type: 'commands', name: 'Toggle Radial Control Ring', desc: 'Wi-Fi, Bluetooth, Volume & Power', icon: 'disc', shortcut: 'Super + R' },
+      { id: 'cmd-shot-region', type: 'commands', name: 'Screenshot Region', desc: 'grim + slurp · copy selection', icon: 'crop', shortcut: 'Print' },
+      { id: 'cmd-shot-full', type: 'commands', name: 'Screenshot Fullscreen', desc: 'Capture 1920x1080 display', icon: 'camera', shortcut: 'Shift + Print' },
+      { id: 'cmd-calc', type: 'commands', name: 'Calculator', desc: 'Type any math expression (e.g. 24 * 18)', icon: 'calculator', shortcut: '=' },
+      { id: 'cmd-media', type: 'commands', name: 'Toggle Media Playback', desc: 'Play / Pause current audio track', icon: 'music', shortcut: 'Space' },
+      { id: 'cmd-lock', type: 'commands', name: 'Lock Screen', desc: 'hyprlock · matte idle lock', icon: 'lock', shortcut: 'Super + L' },
+    ];
+
+    const tracks = [
+      { title: 'Resonance (Matte Mix)', artist: 'HOME · Odyssey', duration: '3:32' },
+      { title: 'Midnight Wayland', artist: 'Lorn · Vessel', duration: '4:18' },
+      { title: 'Tokyo Rain', artist: 'Nujabes · Modal', duration: '3:54' },
+    ];
+
+    const wifiNetworks = [
+      { id: 'Home_5G', saved: true, band: '5GHz · -52 dBm', ip: '192.168.1.42' },
+      { id: 'Studio_Mesh', saved: true, band: '5GHz · -61 dBm', ip: '192.168.1.18' },
+      { id: 'Cafe_Guest', saved: false, band: '2.4GHz · -70 dBm', ip: '10.0.4.112' },
+      { id: 'Neighbor_5G', saved: false, band: '5GHz · -78 dBm', ip: '192.168.0.104' },
+      { id: 'Lab_Dev_Net', saved: true, band: '5GHz · -58 dBm', ip: '172.16.0.88' },
+      { id: 'Phone_Hotspot', saved: true, band: '5GHz · -45 dBm', ip: '172.20.10.2' },
+      { id: 'Library_Free', saved: false, band: '2.4GHz · -74 dBm', ip: '10.12.8.55' },
+    ];
+
+    const btDevices = [
+      { id: 'Keychron K2', icon: 'keyboard', batt: '84%', profile: 'HID', codec: 'Bluetooth 5.1' },
+      { id: 'WH-1000XM5', icon: 'headphones', batt: '92%', profile: 'A2DP', codec: 'LDAC Audio' },
+      { id: 'MX Master 3S', icon: 'mouse', batt: '65%', profile: 'HID', codec: 'Logi Bolt' },
+      { id: 'AirPods Pro', icon: 'headphones', batt: '78%', profile: 'A2DP', codec: 'AAC Audio' },
+      { id: 'Xbox Pad', icon: 'gamepad-2', batt: '51%', profile: 'HID', codec: 'BLE Gamepad' },
+      { id: 'Bose QC45', icon: 'headphones', batt: '100%', profile: 'A2DP', codec: 'AAC Audio' },
+      { id: 'ThinkPad Dock', icon: 'usb', batt: 'AC', profile: 'Audio', codec: 'USB-C Hub' },
+    ];
+
+    const powerMeta = {
+      saver: { label: 'Power Saver', short: 'Saver', tdp: '15W TDP' },
+      balanced: { label: 'Balanced', short: 'Balanced', tdp: '28W TDP' },
+      perf: { label: 'Performance', short: 'Perf', tdp: '45W TDP' },
+    };
+
+    const workspaces = [
+      { id: 1, name: 'Code', occupied: true, layout: 'grid-cols-2', tiles: 2 },
+      { id: 2, name: 'Web', occupied: true, layout: 'grid-cols-3', tiles: 3 },
+      { id: 3, name: 'Notes', occupied: true, layout: 'grid-cols-1', tiles: 1 },
+      { id: 4, name: 'Media', occupied: false, layout: 'grid-cols-2', tiles: 2 },
+      { id: 5, name: 'Term', occupied: false, layout: 'grid-cols-2', tiles: 4 },
+    ];
+
+    const state = {
+      // Workspace state
+      activeWorkspace: 1,
+
+      // Radial Ring state
+      ringOpen: true,
+      activeWedge: null, // null | 'wifi' | 'bluetooth' | 'volume' | 'brightness' | 'power' | 'dnd'
+      focusedWedgeIndex: 0,
+      wifiView: 'list', // 'list' | 'detail' | 'password'
+      wifiActive: 'Home_5G',
+      wifiFocusIdx: 0,
+      wifiPending: null,
+      showPass: false,
+      btView: 'list', // 'list' | 'detail'
+      btActive: 'Keychron K2',
+      btFocusIdx: 0,
+      btDetailTarget: null,
+      volume: 64,
+      muted: false,
+      brightness: 78,
+      powerMode: 'balanced', // 'saver' | 'balanced' | 'perf'
+      dnd: false,
+
+      // Dynamic Island state
+      islandMode: 'idle', // 'idle' | 'hub' | 'search'
+      hubTab: 'calendar', // 'calendar' | 'media' | 'monitor' | 'power'
+      searchTab: 'all', // 'all' | 'apps' | 'commands'
+      query: '',
+      selectedIdx: 0,
+      mediaPlaying: false,
+      trackIdx: 0,
+      calYear: 2026,
+      calMonth: 11,
+      todayDate: 15,
+      sysStats: { cpu: 28, ramUsed: 9.4, ramTotal: 16, netDown: '14.2 MB/s', netUp: '2.1 MB/s', diskUsed: 184, diskTotal: 512 },
+      superSolo: false,
+      superHeld: false,
+      wsHovered: false,
+      toastTimer: null,
+    };
+
+    const scrimEl = document.getElementById('desktop-scrim');
+    const workspaceSwitcherEl = document.getElementById('workspace-switcher');
+    const workspaceWindowsEl = document.getElementById('workspace-windows');
+    const ringContainerEl = document.getElementById('radial-ring-container');
+    const btnToggleRing = document.getElementById('btn-toggle-ring');
+    const shellEl = document.getElementById('island-shell');
+    const toastEl = document.getElementById('launch-toast');
+    const toastTextEl = document.getElementById('launch-toast-text');
+    const simMediaLbl = document.getElementById('lbl-sim-media');
+
+    function getTimeStr() {
+      const now = new Date();
+      const hh = String(now.getHours()).padStart(2, '0');
+      const mm = String(now.getMinutes()).padStart(2, '0');
+      return `${hh}:${mm}`;
+    }
+
+    function showToast(msg) {
+      toastTextEl.textContent = msg;
+      toastEl.classList.remove('hidden');
+      if (state.toastTimer) clearTimeout(state.toastTimer);
+      state.toastTimer = setTimeout(() => toastEl.classList.add('hidden'), 2200);
+    }
+
+    function arcStrokePath(cx, cy, r, a1Deg, a2Deg) {
+      const a1 = (a1Deg * Math.PI) / 180;
+      const a2 = (a2Deg * Math.PI) / 180;
+      const x1 = cx + r * Math.cos(a1);
+      const y1 = cy + r * Math.sin(a1);
+      const x2 = cx + r * Math.cos(a2);
+      const y2 = cy + r * Math.sin(a2);
+      return `M ${x1.toFixed(2)} ${y1.toFixed(2)} A ${r} ${r} 0 0 1 ${x2.toFixed(2)} ${y2.toFixed(2)}`;
+    }
+
+    function updateWedgeStyles() {
+      wedgeOrder.forEach((w, idx) => {
+        const path = document.getElementById(`wedge-${w}`);
+        const icon = document.getElementById(`wicon-${w}`);
+        const lbl = document.getElementById(`wlbl-${w}`);
+        const isActive = state.activeWedge === w || (w === 'dnd' && state.dnd);
+        const isKbFocused = !state.activeWedge && state.focusedWedgeIndex === idx;
+
+        path.setAttribute('fill', isActive || isKbFocused ? '#2C2D32' : '#232428');
+        path.setAttribute('stroke', isActive || isKbFocused ? '#8FA895' : '#34363D');
+        path.setAttribute('stroke-width', isActive || isKbFocused ? '1.8' : '1.2');
+
+        if (icon) {
+          icon.classList.toggle('text-matte-accent', isActive || isKbFocused);
+          icon.classList.toggle('text-matte-muted', !(isActive || isKbFocused));
+        }
+        if (lbl) {
+          lbl.classList.toggle('text-matte-text', isActive || isKbFocused);
+          lbl.classList.toggle('text-matte-muted', !(isActive || isKbFocused));
+        }
+      });
+    }
+
+    function updateValueArc() {
+      const group = document.getElementById('value-arc-group');
+      const track = document.getElementById('value-arc-track');
+      const fill = document.getElementById('value-arc-fill');
+
+      if (state.activeWedge === 'volume') {
+        group.style.display = 'inline';
+        const pct = state.muted ? 0 : state.volume;
+        track.setAttribute('d', arcStrokePath(280, 280, 217, 2, 58));
+        fill.setAttribute('d', pct > 0 ? arcStrokePath(280, 280, 217, 2, 2 + (56 * pct) / 100) : '');
+      } else if (state.activeWedge === 'brightness') {
+        group.style.display = 'inline';
+        track.setAttribute('d', arcStrokePath(280, 280, 217, 62, 118));
+        fill.setAttribute('d', state.brightness > 0 ? arcStrokePath(280, 280, 217, 62, 62 + (56 * state.brightness) / 100) : '');
+      } else {
+        group.style.display = 'none';
+      }
+    }
+
+    function updatePowerSubarc() {
+      const g = document.getElementById('power-subarc-group');
+      const lbls = document.getElementById('power-subarc-labels');
+      const show = state.activeWedge === 'power';
+      g.style.display = show ? 'inline' : 'none';
+      lbls.style.display = show ? 'block' : 'none';
+      if (!show) return;
+
+      powerOrder.forEach((m) => {
+        const active = state.powerMode === m;
+        const p = document.getElementById(`subarc-${m}`);
+        const ic = document.getElementById(`icon-${m}`);
+        const lb = document.getElementById(`lbl-${m}`);
+
+        p.setAttribute('fill', active ? '#8FA895' : '#232428');
+        p.setAttribute('stroke', active ? '#8FA895' : '#34363D');
+        p.setAttribute('stroke-width', active ? '1.4' : '1.2');
+
+        if (ic) {
+          ic.classList.toggle('text-matte-on-accent', active);
+          ic.classList.toggle('text-matte-muted', !active);
+        }
+        if (lb) {
+          lb.classList.toggle('text-matte-on-accent', active);
+          lb.classList.toggle('text-matte-muted', !active);
+        }
+      });
+    }
+
+    function renderHub() {
+      const hub = document.getElementById('center-hub');
+      const w = state.activeWedge;
+
+      hub.className = 'relative z-20 rounded-full flex flex-col items-center justify-center text-center transition-all duration-150 ';
+
+      if (!w) {
+        const focusedName = wedgeOrder[state.focusedWedgeIndex];
+        const focusedLabels = {
+          wifi: 'Wi-Fi',
+          bluetooth: 'Bluetooth',
+          volume: 'Volume',
+          brightness: 'Brightness',
+          power: 'Power',
+          dnd: 'DND',
+        };
+        hub.className += 'w-[110px] h-[110px] matte-hub px-2';
+        hub.innerHTML = `
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-matte-accent leading-tight">${focusedLabels[focusedName]}</span>
+          <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-matte-muted mt-1 leading-tight">Enter / Click</span>
+        `;
+      } else if (w === 'dnd') {
+        hub.className += 'w-[110px] h-[110px] matte-hub px-2';
+        hub.innerHTML = `
+          <span data-design-text-token="label-sm" class="font-label text-label-sm ${state.dnd ? 'text-matte-accent' : 'text-matte-text'} leading-tight">${state.dnd ? 'DND On' : 'DND Off'}</span>
+          <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-matte-muted mt-1 leading-tight">${state.dnd ? 'Silenced' : 'Alerts on'}</span>
+        `;
+      } else if (w === 'power') {
+        hub.className += 'w-[110px] h-[110px] matte-hub px-2';
+        const pm = powerMeta[state.powerMode];
+        hub.innerHTML = `
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-matte-accent leading-tight">${pm.short}</span>
+          <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-matte-muted mt-1 leading-tight">${pm.tdp}</span>
+        `;
+      } else if (w === 'brightness') {
+        hub.className += 'w-[164px] h-[164px] matte-hub-morph p-4 gap-2';
+        hub.innerHTML = `
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-matte-muted">Brightness</span>
+          <div class="flex items-center gap-2.5">
+            <button id="bright-dec" type="button" class="w-7 h-7 rounded-full bg-matte-raised border border-matte-border flex items-center justify-center text-matte-text">-</button>
+            <span data-design-text-token="headline-md" class="font-headline text-headline-md text-matte-accent tabular-nums">${state.brightness}%</span>
+            <button id="bright-inc" type="button" class="w-7 h-7 rounded-full bg-matte-raised border border-matte-border flex items-center justify-center text-matte-text">+</button>
+          </div>
+          <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-matte-muted">eDP-1 · ←/→</span>
+        `;
+        document.getElementById('bright-dec').onclick = () => { state.brightness = Math.max(0, state.brightness - 10); renderAll(); };
+        document.getElementById('bright-inc').onclick = () => { state.brightness = Math.min(100, state.brightness + 10); renderAll(); };
+      } else if (w === 'volume') {
+        hub.className += 'w-[164px] h-[164px] matte-hub-morph p-4 gap-2';
+        hub.innerHTML = `
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-matte-muted">Volume</span>
+          <div class="flex items-center gap-2.5">
+            <button id="vol-dec" type="button" class="w-7 h-7 rounded-full bg-matte-raised border border-matte-border flex items-center justify-center text-matte-text">-</button>
+            <span data-design-text-token="headline-md" class="font-headline text-headline-md text-matte-accent tabular-nums">${state.muted ? '0%' : state.volume + '%'}</span>
+            <button id="vol-inc" type="button" class="w-7 h-7 rounded-full bg-matte-raised border border-matte-border flex items-center justify-center text-matte-text">+</button>
+          </div>
+          <button id="vol-mute" type="button" class="px-3 py-0.5 rounded ${state.muted ? 'bg-matte-accent text-matte-on-accent' : 'bg-matte-base border border-matte-border text-matte-muted'}">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm">${state.muted ? 'Muted' : 'Mute'}</span>
+          </button>
+        `;
+        document.getElementById('vol-dec').onclick = () => { state.muted = false; state.volume = Math.max(0, state.volume - 10); renderAll(); };
+        document.getElementById('vol-inc').onclick = () => { state.muted = false; state.volume = Math.min(100, state.volume + 10); renderAll(); };
+        document.getElementById('vol-mute').onclick = () => { state.muted = !state.muted; renderAll(); };
+      } else if (w === 'wifi') {
+        hub.className += 'w-[184px] h-[184px] matte-hub-morph p-4';
+        if (state.wifiView === 'list') {
+          hub.innerHTML = `
+            <div id="wifi-scroll-list" class="w-[140px] max-h-[118px] overflow-y-auto hub-scroll pr-1 flex flex-col gap-1.5">
+              ${wifiNetworks.map((net, idx) => {
+                const active = state.wifiActive === net.id;
+                const focused = state.wifiFocusIdx === idx;
+                const borderCls = active ? 'bg-matte-accent text-matte-on-accent border border-matte-accent' : (focused ? 'bg-matte-raised border border-matte-accent text-matte-text' : 'bg-matte-base border border-matte-border text-matte-text');
+                return `
+                  <button data-net="${net.id}" data-idx="${idx}" type="button" class="w-full shrink-0 px-2.5 py-1 rounded-full ${borderCls} flex items-center justify-between gap-1">
+                    <span data-design-text-token="label-sm" class="font-label text-label-sm truncate">${net.id}</span>
+                    <i data-lucide="${active ? 'check' : 'lock'}" class="w-3.5 h-3.5 shrink-0 ${active ? '' : 'text-matte-muted'}" stroke-width="${active ? '2' : '1.5'}"></i>
+                  </button>
+                `;
+              }).join('')}
+            </div>
+          `;
+          hub.querySelectorAll('[data-net]').forEach((btn) => {
+            btn.onclick = () => {
+              state.wifiFocusIdx = Number(btn.getAttribute('data-idx'));
+              activateWifiItem(btn.getAttribute('data-net'));
+            };
+          });
+          const focusedEl = hub.querySelector(`[data-idx="${state.wifiFocusIdx}"]`);
+          if (focusedEl) focusedEl.scrollIntoView({ block: 'nearest' });
+        } else if (state.wifiView === 'detail') {
+          const net = wifiNetworks.find((n) => n.id === state.wifiActive) || wifiNetworks[0];
+          hub.className += ' gap-2';
+          hub.innerHTML = `
+            <button id="wifi-back" type="button" class="flex items-center gap-1.5">
+              <i data-lucide="arrow-left" class="w-3.5 h-3.5 text-matte-muted" stroke-width="1.75"></i>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-matte-accent">${net.id}</span>
+            </button>
+            <div class="flex flex-col items-center leading-tight">
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-matte-text">${net.band}</span>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-matte-muted">${net.ip}</span>
+            </div>
+            <div class="flex flex-col items-center gap-1.5 w-full mt-0.5">
+              <button id="wifi-disc" type="button" class="w-[126px] py-1 rounded-full bg-matte-raised border border-matte-border text-matte-text flex items-center justify-center">
+                <span data-design-text-token="label-sm" class="font-label text-label-sm">Disconnect</span>
+              </button>
+              <button id="wifi-forget" type="button" class="w-[100px] py-0.5 rounded-full bg-matte-base border border-matte-border text-matte-muted flex items-center justify-center">
+                <span data-design-text-token="label-sm" class="font-label text-label-sm">Forget</span>
+              </button>
+            </div>
+          `;
+          document.getElementById('wifi-back').onclick = () => { state.wifiView = 'list'; renderAll(); };
+          document.getElementById('wifi-disc').onclick = () => { state.wifiActive = null; state.wifiView = 'list'; renderAll(); };
+          document.getElementById('wifi-forget').onclick = () => { state.wifiActive = null; state.wifiView = 'list'; renderAll(); };
+        } else if (state.wifiView === 'password') {
+          hub.className += ' gap-2.5';
+          hub.innerHTML = `
+            <button id="wifi-back" type="button" class="flex items-center gap-1.5">
+              <i data-lucide="arrow-left" class="w-3.5 h-3.5 text-matte-muted" stroke-width="1.75"></i>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-matte-text">${state.wifiPending}</span>
+            </button>
+            <div class="w-full px-3 py-1.5 rounded-full bg-matte-base border border-matte-accent flex items-center justify-between gap-1">
+              <input id="wifi-pass-input" type="${state.showPass ? 'text' : 'password'}" value="hyprland26" class="w-full bg-transparent border-0 p-0 text-mono-sm font-mono text-matte-text focus:ring-0" />
+              <button id="wifi-eye" type="button" class="text-matte-muted shrink-0">
+                <i data-lucide="${state.showPass ? 'eye' : 'eye-off'}" class="w-3.5 h-3.5" stroke-width="1.5"></i>
+              </button>
+            </div>
+            <button id="wifi-connect" type="button" class="w-[116px] py-1 rounded-full bg-matte-accent text-matte-on-accent flex items-center justify-center">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm">Connect</span>
+            </button>
+          `;
+          document.getElementById('wifi-back').onclick = () => { state.wifiView = 'list'; renderAll(); };
+          document.getElementById('wifi-eye').onclick = () => { state.showPass = !state.showPass; renderAll(); };
+          document.getElementById('wifi-connect').onclick = () => {
+            const target = wifiNetworks.find((n) => n.id === state.wifiPending);
+            if (target) target.saved = true;
+            state.wifiActive = state.wifiPending;
+            state.wifiView = 'list';
+            renderAll();
+          };
+        }
+      } else if (w === 'bluetooth') {
+        hub.className += 'w-[184px] h-[184px] matte-hub-morph p-4';
+        if (state.btView === 'list') {
+          hub.innerHTML = `
+            <div id="bt-scroll-list" class="w-[140px] max-h-[118px] overflow-y-auto hub-scroll pr-1 flex flex-col gap-1.5">
+              ${btDevices.map((dev, idx) => {
+                const active = state.btActive === dev.id;
+                const focused = state.btFocusIdx === idx;
+                const borderCls = active ? 'bg-matte-accent text-matte-on-accent border border-matte-accent' : (focused ? 'bg-matte-raised border border-matte-accent text-matte-text' : 'bg-matte-base border border-matte-border text-matte-text');
+                return `
+                  <button data-dev="${dev.id}" data-idx="${idx}" type="button" class="w-full shrink-0 px-2.5 py-1 rounded-full ${borderCls} flex items-center justify-between gap-1">
+                    <span data-design-text-token="label-sm" class="font-label text-label-sm truncate">${dev.id}</span>
+                    <i data-lucide="${active ? 'check' : dev.icon}" class="w-3.5 h-3.5 shrink-0 ${active ? '' : 'text-matte-muted'}" stroke-width="${active ? '2' : '1.5'}"></i>
+                  </button>
+                `;
+              }).join('')}
+            </div>
+          `;
+          hub.querySelectorAll('[data-dev]').forEach((btn) => {
+            btn.onclick = () => {
+              state.btFocusIdx = Number(btn.getAttribute('data-idx'));
+              activateBtItem(btn.getAttribute('data-dev'));
+            };
+          });
+          const focusedEl = hub.querySelector(`[data-idx="${state.btFocusIdx}"]`);
+          if (focusedEl) focusedEl.scrollIntoView({ block: 'nearest' });
+        } else if (state.btView === 'detail') {
+          const dev = btDevices.find((d) => d.id === state.btDetailTarget) || btDevices[0];
+          hub.className += ' gap-2';
+          hub.innerHTML = `
+            <button id="bt-back" type="button" class="flex items-center gap-1.5">
+              <i data-lucide="arrow-left" class="w-3.5 h-3.5 text-matte-muted" stroke-width="1.75"></i>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-matte-accent">${dev.id}</span>
+            </button>
+            <div class="flex flex-col items-center leading-tight">
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-matte-text">${dev.batt} · ${dev.profile}</span>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-matte-muted">${dev.codec}</span>
+            </div>
+            <div class="flex flex-col items-center gap-1.5 w-full mt-0.5">
+              <button id="bt-disc" type="button" class="w-[126px] py-1 rounded-full bg-matte-raised border border-matte-border text-matte-text flex items-center justify-center">
+                <span data-design-text-token="label-sm" class="font-label text-label-sm">Disconnect</span>
+              </button>
+              <button id="bt-forget" type="button" class="w-[100px] py-0.5 rounded-full bg-matte-base border border-matte-border text-matte-muted flex items-center justify-center">
+                <span data-design-text-token="label-sm" class="font-label text-label-sm">Forget</span>
+              </button>
+            </div>
+          `;
+          document.getElementById('bt-back').onclick = () => { state.btView = 'list'; renderAll(); };
+          document.getElementById('bt-disc').onclick = () => { state.btActive = null; state.btView = 'list'; renderAll(); };
+          document.getElementById('bt-forget').onclick = () => { state.btActive = null; state.btView = 'list'; renderAll(); };
+        }
+      }
+    }
+
+    function activateWifiItem(id) {
+      const net = wifiNetworks.find((n) => n.id === id);
+      if (!net) return;
+      if (state.wifiActive === id) {
+        state.wifiView = 'detail';
+      } else if (net.saved) {
+        state.wifiActive = id;
+      } else {
+        state.wifiPending = id;
+        state.wifiView = 'password';
+      }
+      renderAll();
+    }
+
+    function activateBtItem(id) {
+      if (state.btActive === id) {
+        state.btDetailTarget = id;
+        state.btView = 'detail';
+      } else {
+        state.btActive = id;
+      }
+      renderAll();
+    }
+
+    function selectWedge(w) {
+      const idx = wedgeOrder.indexOf(w);
+      if (idx >= 0) state.focusedWedgeIndex = idx;
+      if (w === 'dnd') {
+        state.dnd = !state.dnd;
+        state.activeWedge = 'dnd';
+      } else if (w === 'power' && state.activeWedge === 'power') {
+        const cur = powerOrder.indexOf(state.powerMode);
+        state.powerMode = powerOrder[(cur + 1) % powerOrder.length];
+      } else {
+        state.activeWedge = w;
+        if (w === 'wifi') state.wifiView = 'list';
+        if (w === 'bluetooth') state.btView = 'list';
+      }
+      renderAll();
+    }
+
+    function evalMath(raw) {
+      const expr = raw.startsWith('=') ? raw.slice(1).trim() : raw.trim();
+      if (!expr || !/^[0-9+\-*/().\s%]+$/.test(expr) || !/[+\-*/%]/.test(expr)) return null;
+      try {
+        const res = Function(`"use strict"; return (${expr})`)();
+        if (typeof res === 'number' && Number.isFinite(res)) {
+          return Number.isInteger(res) ? String(res) : Number(res.toFixed(4)).toString();
+        }
+      } catch (_) {}
+      return null;
+    }
+
+    function getSearchItems() {
+      const raw = state.query.trim();
+      const isCmd = raw.startsWith('>');
+      const clean = (isCmd ? raw.slice(1) : raw).trim().toLowerCase();
+      const pool = isCmd ? commands : (state.searchTab === 'apps' ? apps : state.searchTab === 'commands' ? commands : [...apps, ...commands]);
+
+      const calcVal = !isCmd ? evalMath(raw) : null;
+      let filtered = !clean ? pool : pool.filter((i) => i.name.toLowerCase().includes(clean) || i.desc.toLowerCase().includes(clean));
+
+      if (calcVal !== null) {
+        filtered = [{
+          id: 'calc-result',
+          type: 'calc',
+          name: `= ${calcVal}`,
+          desc: `Copy result for "${raw.replace(/^=/, '').trim()}"`,
+          icon: 'calculator',
+          shortcut: 'Enter Copy',
+        }, ...filtered];
+      }
+      return filtered;
+    }
+
+    function runSearchItem(item) {
+      if (!item) return;
+      if (item.id === 'cmd-ring') {
+        state.ringOpen = !state.ringOpen;
+        showToast(state.ringOpen ? 'Radial Control Ring Shown' : 'Radial Control Ring Hidden');
+      } else if (item.id === 'cmd-media') {
+        state.mediaPlaying = !state.mediaPlaying;
+        showToast(state.mediaPlaying ? `Playing ${tracks[state.trackIdx].title}` : 'Playback Paused');
+      } else if (item.id === 'cmd-calc') {
+        state.query = '=';
+        renderAll();
+        const inp = document.getElementById('launcher-input');
+        if (inp) { inp.focus(); inp.setSelectionRange(1, 1); }
+        return;
+      } else if (item.type === 'calc') {
+        showToast(`Copied ${item.name.slice(2)}`);
+      } else {
+        showToast(`${item.type === 'commands' ? 'Executed' : 'Launched'} ${item.name}`);
+      }
+      state.islandMode = 'idle';
+      state.query = '';
+      state.selectedIdx = 0;
+      renderAll();
+    }
+
+    function renderCalendarHTML() {
+      const monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+      const firstDay = new Date(state.calYear, state.calMonth, 1).getDay();
+      const daysInMonth = new Date(state.calYear, state.calMonth + 1, 0).getDate();
+      const isCurrentMonth = state.calYear === 2026 && state.calMonth === 11;
+
+      const cells = [];
+      for (let i = 0; i < firstDay; i++) cells.push('<div></div>');
+      for (let d = 1; d <= daysInMonth; d++) {
+        const isToday = isCurrentMonth && d === state.todayDate;
+        cells.push(`
+          <div class="h-7 rounded-md flex items-center justify-center font-mono text-mono-sm tabular-nums ${isToday ? 'bg-matte-accent text-matte-on-accent font-semibold' : 'text-matte-text hover:bg-matte-raised'}">${d}</div>
+        `);
+      }
+
+      return `
+        <div class="flex items-center justify-between">
+          <div class="flex flex-col">
+            <span data-design-text-token="headline-md" class="font-headline text-headline-md text-matte-text tabular-nums">${getTimeStr()}</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-matte-accent">Tuesday, Dec 15, 2026</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button id="cal-prev" type="button" class="w-7 h-7 rounded-md bg-matte-base border border-matte-border text-matte-text flex items-center justify-center hover:border-matte-accent">
+              <i data-lucide="chevron-left" class="w-3.5 h-3.5"></i>
+            </button>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-matte-text px-2">${monthNames[state.calMonth]} ${state.calYear}</span>
+            <button id="cal-next" type="button" class="w-7 h-7 rounded-md bg-matte-base border border-matte-border text-matte-text flex items-center justify-center hover:border-matte-accent">
+              <i data-lucide="chevron-right" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
+        </div>
+        <div class="grid grid-cols-7 gap-1 text-center pt-1.5 border-t border-matte-border">
+          ${['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map((w) => `<div class="font-mono text-mono-sm text-matte-muted py-0.5">${w}</div>`).join('')}
+          ${cells.join('')}
+        </div>
+      `;
+    }
+
+    function renderMediaHTML() {
+      const tr = tracks[state.trackIdx];
+      return `
+        <div class="flex items-center justify-between gap-3">
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="w-11 h-11 rounded-lg bg-matte-base border border-matte-border flex items-center justify-center text-matte-accent shrink-0">
+              <i data-lucide="disc-3" class="w-5 h-5"></i>
+            </div>
+            <div class="flex flex-col min-w-0">
+              <span data-design-text-token="body-md" class="font-body text-body-md font-medium text-matte-text truncate">${tr.title}</span>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-matte-muted truncate">${tr.artist}</span>
+            </div>
+          </div>
+          <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-matte-accent shrink-0">${state.mediaPlaying ? 'Playing' : 'Paused'}</span>
+        </div>
+        <div class="w-full h-1.5 rounded-full bg-matte-base overflow-hidden">
+          <div class="h-full bg-matte-accent rounded-full" style="width: ${state.mediaPlaying ? '62%' : '38%'};"></div>
+        </div>
+        <div class="flex items-center justify-between">
+          <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-matte-muted">01:48</span>
+          <div class="flex items-center gap-2">
+            <button id="media-prev" type="button" class="w-8 h-8 rounded-full bg-matte-base border border-matte-border text-matte-text flex items-center justify-center hover:border-matte-accent">
+              <i data-lucide="skip-back" class="w-4 h-4"></i>
+            </button>
+            <button id="media-play" type="button" class="w-9 h-9 rounded-full bg-matte-accent text-matte-on-accent flex items-center justify-center">
+              <i data-lucide="${state.mediaPlaying ? 'pause' : 'play'}" class="w-4 h-4"></i>
+            </button>
+            <button id="media-next" type="button" class="w-8 h-8 rounded-full bg-matte-base border border-matte-border text-matte-text flex items-center justify-center hover:border-matte-accent">
+              <i data-lucide="skip-forward" class="w-4 h-4"></i>
+            </button>
+          </div>
+          <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-matte-muted">${tr.duration}</span>
+        </div>
+      `;
+    }
+
+    function renderMonitorHTML() {
+      const s = state.sysStats;
+      const ramPct = Math.round((s.ramUsed / s.ramTotal) * 100);
+      const diskPct = Math.round((s.diskUsed / s.diskTotal) * 100);
+      return `
+        <div class="grid grid-cols-2 gap-2">
+          <div class="p-2.5 rounded-lg bg-matte-base border border-matte-border flex flex-col gap-1.5">
+            <div class="flex items-center justify-between">
+              <span class="flex items-center gap-1.5 font-label text-label-sm text-matte-muted">
+                <i data-lucide="cpu" class="w-3.5 h-3.5 text-matte-accent"></i>CPU
+              </span>
+              <span class="font-mono text-mono-sm text-matte-text tabular-nums">${s.cpu}%</span>
+            </div>
+            <div class="w-full h-1.5 rounded-full bg-matte-raised overflow-hidden">
+              <div class="h-full bg-matte-accent rounded-full transition-all duration-300" style="width: ${s.cpu}%;"></div>
+            </div>
+          </div>
+          <div class="p-2.5 rounded-lg bg-matte-base border border-matte-border flex flex-col gap-1.5">
+            <div class="flex items-center justify-between">
+              <span class="flex items-center gap-1.5 font-label text-label-sm text-matte-muted">
+                <i data-lucide="memory-stick" class="w-3.5 h-3.5 text-matte-accent"></i>RAM
+              </span>
+              <span class="font-mono text-mono-sm text-matte-text tabular-nums">${s.ramUsed}/${s.ramTotal}G</span>
+            </div>
+            <div class="w-full h-1.5 rounded-full bg-matte-raised overflow-hidden">
+              <div class="h-full bg-matte-accent rounded-full transition-all duration-300" style="width: ${ramPct}%;"></div>
+            </div>
+          </div>
+          <div class="p-2.5 rounded-lg bg-matte-base border border-matte-border flex flex-col gap-1">
+            <div class="flex items-center justify-between">
+              <span class="flex items-center gap-1.5 font-label text-label-sm text-matte-muted">
+                <i data-lucide="activity" class="w-3.5 h-3.5 text-matte-accent"></i>Network
+              </span>
+              <span class="font-mono text-mono-sm text-matte-accent">wlan0</span>
+            </div>
+            <div class="flex items-center justify-between font-mono text-mono-sm text-matte-text tabular-nums">
+              <span>↓ ${s.netDown}</span>
+              <span class="text-matte-muted">↑ ${s.netUp}</span>
+            </div>
+          </div>
+          <div class="p-2.5 rounded-lg bg-matte-base border border-matte-border flex flex-col gap-1.5">
+            <div class="flex items-center justify-between">
+              <span class="flex items-center gap-1.5 font-label text-label-sm text-matte-muted">
+                <i data-lucide="hard-drive" class="w-3.5 h-3.5 text-matte-accent"></i>Disk
+              </span>
+              <span class="font-mono text-mono-sm text-matte-text tabular-nums">${s.diskUsed}/${s.diskTotal}G</span>
+            </div>
+            <div class="w-full h-1.5 rounded-full bg-matte-raised overflow-hidden">
+              <div class="h-full bg-matte-accent rounded-full transition-all duration-300" style="width: ${diskPct}%;"></div>
+            </div>
+          </div>
+        </div>
+        <div class="flex items-center justify-between pt-0.5">
+          <span class="font-mono text-mono-sm text-matte-muted">Hyprland · 60 FPS · 42°C</span>
+          <button id="mon-refresh" type="button" class="px-2.5 py-0.5 rounded-full bg-matte-base border border-matte-border text-matte-text hover:border-matte-accent flex items-center gap-1">
+            <i data-lucide="refresh-cw" class="w-3 h-3 text-matte-accent"></i>
+            <span class="font-label text-label-sm">Sample</span>
+          </button>
+        </div>
+      `;
+    }
+
+    function renderPowerMenuHTML() {
+      const actions = [
+        { id: 'pwr-lock', label: 'Lock', icon: 'lock', msg: 'Screen locked (hyprlock)' },
+        { id: 'pwr-sleep', label: 'Sleep', icon: 'moon', msg: 'System suspending to RAM...' },
+        { id: 'pwr-logout', label: 'Log Out', icon: 'log-out', msg: 'Exiting Hyprland session...' },
+        { id: 'pwr-restart', label: 'Restart', icon: 'rotate-cw', msg: 'Rebooting system...' },
+        { id: 'pwr-shutdown', label: 'Shut Down', icon: 'power', msg: 'Powering off system...' },
+      ];
+      return `
+        <div class="grid grid-cols-5 gap-1.5">
+          ${actions.map((a) => `
+            <button data-pwr-msg="${a.msg}" type="button" class="p-2.5 rounded-lg bg-matte-base border border-matte-border hover:border-matte-accent hover:bg-matte-raised flex flex-col items-center justify-center gap-1.5 text-matte-text transition-colors">
+              <i data-lucide="${a.icon}" class="w-4 h-4 text-matte-accent" stroke-width="1.75"></i>
+              <span class="font-label text-label-sm whitespace-nowrap">${a.label}</span>
+            </button>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    function renderIsland() {
+      simMediaLbl.textContent = state.mediaPlaying ? 'Pause Audio' : 'Play Audio';
+
+      if (state.islandMode === 'idle') {
+        shellEl.style.width = '104px';
+        shellEl.className = 'dynamic-island absolute bottom-6 left-1/2 -translate-x-1/2 z-30 h-[34px] px-4 rounded-full flex items-center justify-center cursor-pointer';
+        shellEl.innerHTML = state.mediaPlaying
+          ? `<div class="flex items-center gap-1" aria-label="Audio playing"><span class="wave-bar"></span><span class="wave-bar"></span><span class="wave-bar"></span><span class="wave-bar"></span><span class="wave-bar"></span></div>`
+          : `<span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-matte-text tabular-nums">${getTimeStr()}</span>`;
+        shellEl.onclick = () => {
+          state.islandMode = 'hub';
+          state.hubTab = state.mediaPlaying ? 'media' : 'calendar';
+          renderAll();
+        };
+      } else if (state.islandMode === 'hub') {
+        shellEl.onclick = null;
+        shellEl.style.width = '452px';
+        shellEl.className = 'dynamic-island absolute bottom-6 left-1/2 -translate-x-1/2 z-30 rounded-xl p-3.5 flex flex-col gap-3';
+        const bodyHTML = state.hubTab === 'calendar'
+          ? renderCalendarHTML()
+          : state.hubTab === 'media'
+            ? renderMediaHTML()
+            : state.hubTab === 'monitor'
+              ? renderMonitorHTML()
+              : renderPowerMenuHTML();
+
+        shellEl.innerHTML = `
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-1">
+              <button data-htab="calendar" type="button" class="px-2.5 py-1 rounded-full font-label text-label-sm ${state.hubTab === 'calendar' ? 'bg-matte-accent text-matte-on-accent' : 'bg-matte-base border border-matte-border text-matte-muted'}">Calendar</button>
+              <button data-htab="media" type="button" class="px-2.5 py-1 rounded-full font-label text-label-sm ${state.hubTab === 'media' ? 'bg-matte-accent text-matte-on-accent' : 'bg-matte-base border border-matte-border text-matte-muted'}">Media</button>
+              <button data-htab="monitor" type="button" class="px-2.5 py-1 rounded-full font-label text-label-sm ${state.hubTab === 'monitor' ? 'bg-matte-accent text-matte-on-accent' : 'bg-matte-base border border-matte-border text-matte-muted'}">Monitor</button>
+              <button data-htab="power" type="button" class="px-2.5 py-1 rounded-full font-label text-label-sm ${state.hubTab === 'power' ? 'bg-matte-accent text-matte-on-accent' : 'bg-matte-base border border-matte-border text-matte-muted'}">Power</button>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button id="hub-open-search" type="button" class="px-2.5 py-1 rounded-full bg-matte-base border border-matte-border text-matte-text flex items-center gap-1.5 hover:border-matte-accent">
+                <i data-lucide="search" class="w-3.5 h-3.5"></i>
+                <span class="font-mono text-mono-sm">Super</span>
+              </button>
+              <button id="hub-close" type="button" class="w-7 h-7 rounded-full bg-matte-base border border-matte-border text-matte-muted hover:text-matte-text flex items-center justify-center">
+                <i data-lucide="chevron-down" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+          </div>
+          ${bodyHTML}
+        `;
+
+        shellEl.querySelectorAll('[data-htab]').forEach((b) => {
+          b.onclick = () => { state.hubTab = b.getAttribute('data-htab'); renderAll(); };
+        });
+        document.getElementById('hub-close').onclick = () => { state.islandMode = 'idle'; renderAll(); };
+        document.getElementById('hub-open-search').onclick = () => {
+          state.islandMode = 'search';
+          renderAll();
+          const inp = document.getElementById('launcher-input');
+          if (inp) inp.focus();
+        };
+
+        if (state.hubTab === 'calendar') {
+          document.getElementById('cal-prev').onclick = () => {
+            if (state.calMonth === 0) { state.calMonth = 11; state.calYear--; } else state.calMonth--;
+            renderAll();
+          };
+          document.getElementById('cal-next').onclick = () => {
+            if (state.calMonth === 11) { state.calMonth = 0; state.calYear++; } else state.calMonth++;
+            renderAll();
+          };
+        } else if (state.hubTab === 'media') {
+          document.getElementById('media-play').onclick = () => { state.mediaPlaying = !state.mediaPlaying; renderAll(); };
+          document.getElementById('media-prev').onclick = () => { state.trackIdx = (state.trackIdx - 1 + tracks.length) % tracks.length; renderAll(); };
+          document.getElementById('media-next').onclick = () => { state.trackIdx = (state.trackIdx + 1) % tracks.length; renderAll(); };
+        } else if (state.hubTab === 'monitor') {
+          document.getElementById('mon-refresh').onclick = () => {
+            state.sysStats.cpu = Math.max(8, Math.min(92, state.sysStats.cpu + Math.round((Math.random() - 0.5) * 24)));
+            state.sysStats.ramUsed = Number(Math.max(4.2, Math.min(14.8, state.sysStats.ramUsed + (Math.random() - 0.5) * 1.4)).toFixed(1));
+            renderAll();
+          };
+        } else if (state.hubTab === 'power') {
+          shellEl.querySelectorAll('[data-pwr-msg]').forEach((btn) => {
+            btn.onclick = () => {
+              showToast(btn.getAttribute('data-pwr-msg'));
+              state.islandMode = 'idle';
+              renderAll();
+            };
+          });
+        }
+      } else if (state.islandMode === 'search') {
+        shellEl.onclick = null;
+        shellEl.style.width = '560px';
+        shellEl.className = 'dynamic-island absolute bottom-6 left-1/2 -translate-x-1/2 z-30 rounded-xl p-3 flex flex-col gap-2.5';
+
+        const items = getSearchItems();
+        if (state.selectedIdx >= items.length) state.selectedIdx = Math.max(0, items.length - 1);
+        const isCmd = state.query.trim().startsWith('>');
+
+        const existingInput = document.getElementById('launcher-input');
+        if (!existingInput) {
+          shellEl.innerHTML = `
+            <div class="flex items-center justify-between px-1">
+              <div id="search-tabs" class="flex items-center gap-1.5"></div>
+              <div class="flex items-center gap-2">
+                <span class="font-mono text-mono-sm text-matte-muted">Tue, Dec 15 · ${getTimeStr()}</span>
+                <button id="search-close" type="button" class="w-6 h-6 rounded-full bg-matte-base border border-matte-border text-matte-muted hover:text-matte-text flex items-center justify-center">
+                  <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                </button>
+              </div>
+            </div>
+            <div id="search-results-list" class="max-h-[260px] overflow-y-auto hub-scroll pr-1 flex flex-col gap-1"></div>
+            <div class="px-3.5 h-[48px] rounded-full bg-matte-base border border-matte-border focus-within:border-matte-accent flex items-center gap-3">
+              <i data-lucide="search" class="w-4 h-4 text-matte-muted shrink-0"></i>
+              <input id="launcher-input" type="text" autocomplete="off" spellcheck="false" placeholder='Type "&gt;" for commands or math' class="w-full bg-transparent border-0 p-0 text-body-md font-body text-matte-text placeholder:text-matte-muted focus:ring-0" />
+              <button id="btn-cmd-shortcut" type="button" class="px-2.5 py-0.5 rounded-full bg-matte-raised border border-matte-border text-matte-text hover:text-matte-accent shrink-0">
+                <span class="font-mono text-mono-sm text-matte-text">&gt;_</span>
+              </button>
+            </div>
+          `;
+
+          const inp = document.getElementById('launcher-input');
+          inp.value = state.query;
+          inp.addEventListener('input', (e) => {
+            state.query = e.target.value;
+            state.selectedIdx = 0;
+            renderAll();
+          });
+          document.getElementById('btn-cmd-shortcut').onclick = () => {
+            state.query = state.query.startsWith('>') ? state.query : '>' + state.query;
+            state.selectedIdx = 0;
+            inp.value = state.query;
+            inp.focus();
+            renderAll();
+          };
+          document.getElementById('search-close').onclick = () => {
+            state.islandMode = 'idle';
+            state.query = '';
+            renderAll();
+          };
+        }
+
+        const tabsEl = document.getElementById('search-tabs');
+        tabsEl.innerHTML = ['all', 'apps', 'commands'].map((t) => {
+          const active = isCmd ? t === 'commands' : state.searchTab === t;
+          const label = t === 'all' ? 'All' : t === 'apps' ? 'Apps' : 'Commands';
+          return `<button data-stab="${t}" type="button" class="px-3 py-1 rounded-full font-label text-label-sm ${active ? 'bg-matte-accent text-matte-on-accent' : 'bg-matte-base border border-matte-border text-matte-muted'}">${label}</button>`;
+        }).join('');
+        tabsEl.querySelectorAll('[data-stab]').forEach((b) => {
+          b.onclick = () => {
+            state.searchTab = b.getAttribute('data-stab');
+            if (state.query.trim().startsWith('>')) {
+              state.query = '';
+              document.getElementById('launcher-input').value = '';
+            }
+            state.selectedIdx = 0;
+            renderAll();
+            document.getElementById('launcher-input').focus();
+          };
+        });
+
+        const listEl = document.getElementById('search-results-list');
+        listEl.innerHTML = items.length === 0
+          ? `<div class="py-6 text-center font-label text-label-sm text-matte-muted">No matching apps, commands, or expressions</div>`
+          : items.map((item, idx) => {
+              const sel = idx === state.selectedIdx;
+              return `
+                <button data-sidx="${idx}" type="button" class="w-full px-3 py-2 rounded-lg ${sel ? 'bg-matte-raised border border-matte-accent' : 'bg-transparent border border-transparent hover:bg-matte-raised/60'} flex items-center justify-between gap-3 text-left">
+                  <div class="flex items-center gap-3 min-w-0">
+                    <div class="w-8 h-8 rounded-lg ${sel ? 'bg-matte-accent text-matte-on-accent' : 'bg-matte-base border border-matte-border text-matte-accent'} flex items-center justify-center shrink-0">
+                      <i data-lucide="${item.icon}" class="w-4 h-4"></i>
+                    </div>
+                    <div class="flex flex-col min-w-0">
+                      <span class="font-body text-body-md font-medium text-matte-text truncate">${item.name}</span>
+                      <span class="font-label text-label-sm ${sel ? 'text-matte-text' : 'text-matte-muted'} truncate">${item.desc}</span>
+                    </div>
+                  </div>
+                  <span class="font-mono text-mono-sm px-2 py-0.5 rounded bg-matte-base border border-matte-border text-matte-muted shrink-0">${item.shortcut}</span>
+                </button>
+              `;
+            }).join('');
+
+        listEl.querySelectorAll('[data-sidx]').forEach((row) => {
+          row.onclick = () => runSearchItem(items[Number(row.getAttribute('data-sidx'))]);
+        });
+        const actRow = listEl.querySelector(`[data-sidx="${state.selectedIdx}"]`);
+        if (actRow) actRow.scrollIntoView({ block: 'nearest' });
+      }
+    }
+
+    function switchWorkspace(id) {
+      const ws = workspaces.find((w) => w.id === id);
+      if (!ws) return;
+      state.activeWorkspace = id;
+      ws.occupied = true;
+      renderAll();
+      showToast(`Workspace ${ws.id} · ${ws.name}`);
+    }
+
+    function renderWorkspaceSwitcher() {
+      const activeWs = workspaces.find((w) => w.id === state.activeWorkspace) || workspaces[0];
+      workspaceWindowsEl.className = `absolute inset-2 grid ${activeWs.layout} gap-gutter-sm transition-all duration-200`;
+      workspaceWindowsEl.innerHTML = Array.from({ length: activeWs.tiles })
+        .map(() => `<div class="rounded-md bg-matte-surface border border-matte-border"></div>`)
+        .join('');
+
+      workspaceSwitcherEl.innerHTML = workspaces.map((ws) => {
+        const isActive = ws.id === state.activeWorkspace;
+        const dotClass = isActive
+          ? 'w-1.5 h-3.5 bg-matte-accent'
+          : ws.occupied
+            ? 'w-1.5 h-1.5 bg-matte-muted group-hover:bg-matte-text/70'
+            : 'w-1.5 h-1.5 bg-matte-border group-hover:bg-matte-muted';
+        return `
+          <button data-ws="${ws.id}" type="button" class="px-0.5 py-0.5 flex items-center justify-center focus:outline-none" aria-label="Workspace ${ws.id}: ${ws.name}">
+            <span class="block rounded-full transition-all duration-150 ${dotClass}"></span>
+          </button>
+        `;
+      }).join('');
+
+      workspaceSwitcherEl.querySelectorAll('[data-ws]').forEach((btn) => {
+        btn.onclick = () => switchWorkspace(Number(btn.getAttribute('data-ws')));
+      });
+    }
+
+    function renderAll() {
+      const overlayVisible = state.ringOpen || state.islandMode !== 'idle';
+      scrimEl.classList.toggle('hidden', !overlayVisible);
+
+      renderWorkspaceSwitcher();
+
+      ringContainerEl.classList.toggle('hidden', !state.ringOpen);
+      btnToggleRing.classList.toggle('border-matte-accent', state.ringOpen);
+      btnToggleRing.classList.toggle('border-matte-border', !state.ringOpen);
+
+      if (state.ringOpen) {
+        updateWedgeStyles();
+        updateValueArc();
+        renderHub();
+        updatePowerSubarc();
+      }
+
+      renderIsland();
+      lucide.createIcons();
+    }
+
+    workspaceSwitcherEl.addEventListener('mouseenter', () => { state.wsHovered = true; });
+    workspaceSwitcherEl.addEventListener('mouseleave', () => { state.wsHovered = false; });
+
+    workspaceSwitcherEl.addEventListener('wheel', (e) => {
+      if (!(e.metaKey || state.superHeld)) return;
+      e.preventDefault();
+      state.superSolo = false;
+      const dir = e.deltaY > 0 ? 1 : -1;
+      const curIdx = workspaces.findIndex((w) => w.id === state.activeWorkspace);
+      const nextIdx = (curIdx + dir + workspaces.length) % workspaces.length;
+      switchWorkspace(workspaces[nextIdx].id);
+    }, { passive: false });
+
+    document.querySelectorAll('.wedge-path').forEach((el) => {
+      el.addEventListener('click', () => {
+        selectWedge(el.getAttribute('data-wedge'));
+      });
+    });
+
+    document.querySelectorAll('.subarc-path').forEach((el) => {
+      el.addEventListener('click', (e) => {
+        e.stopPropagation();
+        state.powerMode = el.getAttribute('data-power');
+        renderAll();
+      });
+    });
+
+    document.getElementById('btn-toggle-ring').addEventListener('click', () => {
+      state.ringOpen = !state.ringOpen;
+      renderAll();
+    });
+
+    document.getElementById('btn-sim-super').addEventListener('click', () => {
+      state.islandMode = state.islandMode === 'search' ? 'idle' : 'search';
+      renderAll();
+      if (state.islandMode === 'search') {
+        const inp = document.getElementById('launcher-input');
+        if (inp) inp.focus();
+      }
+    });
+
+    document.getElementById('btn-sim-media').addEventListener('click', () => {
+      state.mediaPlaying = !state.mediaPlaying;
+      renderAll();
+    });
+
+    document.getElementById('btn-reset').addEventListener('click', () => {
+      state.ringOpen = true;
+      state.activeWedge = null;
+      state.wifiView = 'list';
+      state.btView = 'list';
+      state.islandMode = 'idle';
+      state.query = '';
+      renderAll();
+    });
+
+    // Unified Keyboard Controls
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Meta' || e.key === 'OS') {
+        state.superSolo = true;
+        state.superHeld = true;
+      } else {
+        state.superSolo = false;
+      }
+
+      // Allow typing inside Wi-Fi passphrase input without hijacking keys
+      if (document.activeElement && document.activeElement.id === 'wifi-pass-input') {
+        if (e.key === 'Escape') {
+          state.wifiView = 'list';
+          renderAll();
+        } else if (e.key === 'Enter') {
+          const btn = document.getElementById('wifi-connect');
+          if (btn) btn.click();
+        }
+        return;
+      }
+
+      // Super + R toggles Radial Control Ring
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'r') {
+        e.preventDefault();
+        state.superSolo = false;
+        state.ringOpen = !state.ringOpen;
+        renderAll();
+        return;
+      }
+
+      // Alt + 1-5 switches workspaces directly without touching Radial Ring shortcuts
+      if (e.altKey && e.key >= '1' && e.key <= '5') {
+        e.preventDefault();
+        switchWorkspace(Number(e.key));
+        return;
+      }
+
+      // Escape steps back cleanly
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        if (state.islandMode !== 'idle') {
+          state.islandMode = 'idle';
+          state.query = '';
+        } else if (state.ringOpen) {
+          if (state.activeWedge === 'wifi' && state.wifiView !== 'list') {
+            state.wifiView = 'list';
+          } else if (state.activeWedge === 'bluetooth' && state.btView !== 'list') {
+            state.btView = 'list';
+          } else if (state.activeWedge) {
+            state.activeWedge = null;
+          } else {
+            state.ringOpen = false;
+          }
+        }
+        renderAll();
+        return;
+      }
+
+      // Search mode navigation takes priority when Dynamic Island search is open
+      if (state.islandMode === 'search') {
+        const items = getSearchItems();
+        if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          if (items.length) state.selectedIdx = (state.selectedIdx + 1) % items.length;
+          renderAll();
+          return;
+        } else if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          if (items.length) state.selectedIdx = (state.selectedIdx - 1 + items.length) % items.length;
+          renderAll();
+          return;
+        } else if (e.key === 'Enter' && items.length) {
+          e.preventDefault();
+          runSearchItem(items[state.selectedIdx]);
+          return;
+        }
+        if (document.activeElement && document.activeElement.id === 'launcher-input') {
+          return;
+        }
+      }
+
+      if (!state.ringOpen) return;
+
+      // Alt + Arrow keys switch directly between the 6 wedges at any time
+      if (e.altKey && (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === 'ArrowLeft' || e.key === 'ArrowUp')) {
+        e.preventDefault();
+        const dir = (e.key === 'ArrowRight' || e.key === 'ArrowDown') ? 1 : -1;
+        const curIdx = state.activeWedge ? wedgeOrder.indexOf(state.activeWedge) : state.focusedWedgeIndex;
+        const nextIdx = (curIdx + dir + wedgeOrder.length) % wedgeOrder.length;
+        const nextWedge = wedgeOrder[nextIdx];
+        state.focusedWedgeIndex = nextIdx;
+        if (nextWedge === 'dnd') {
+          state.activeWedge = 'dnd';
+        } else {
+          state.activeWedge = nextWedge;
+          if (nextWedge === 'wifi') state.wifiView = 'list';
+          if (nextWedge === 'bluetooth') state.btView = 'list';
+        }
+        renderAll();
+        return;
+      }
+
+      if (e.key >= '1' && e.key <= '6') {
+        e.preventDefault();
+        selectWedge(wedgeOrder[Number(e.key) - 1]);
+        return;
+      }
+
+      if (e.key === 'Backspace') {
+        e.preventDefault();
+        if (state.activeWedge === 'wifi' && state.wifiView !== 'list') {
+          state.wifiView = 'list';
+        } else if (state.activeWedge === 'bluetooth' && state.btView !== 'list') {
+          state.btView = 'list';
+        } else {
+          state.activeWedge = null;
+        }
+        renderAll();
+        return;
+      }
+
+      if (!state.activeWedge) {
+        if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === 'Tab') {
+          e.preventDefault();
+          state.focusedWedgeIndex = (state.focusedWedgeIndex + 1) % wedgeOrder.length;
+          renderAll();
+        } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+          e.preventDefault();
+          state.focusedWedgeIndex = (state.focusedWedgeIndex - 1 + wedgeOrder.length) % wedgeOrder.length;
+          renderAll();
+        } else if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          selectWedge(wedgeOrder[state.focusedWedgeIndex]);
+        }
+        return;
+      }
+
+      if (state.activeWedge === 'volume') {
+        if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
+          e.preventDefault();
+          state.muted = false;
+          state.volume = Math.min(100, state.volume + 10);
+          renderAll();
+        } else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
+          e.preventDefault();
+          state.muted = false;
+          state.volume = Math.max(0, state.volume - 10);
+          renderAll();
+        } else if (e.key.toLowerCase() === 'm') {
+          e.preventDefault();
+          state.muted = !state.muted;
+          renderAll();
+        }
+      } else if (state.activeWedge === 'brightness') {
+        if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
+          e.preventDefault();
+          state.brightness = Math.min(100, state.brightness + 10);
+          renderAll();
+        } else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
+          e.preventDefault();
+          state.brightness = Math.max(0, state.brightness - 10);
+          renderAll();
+        }
+      } else if (state.activeWedge === 'power') {
+        if (e.key === 'ArrowDown' || e.key === 'ArrowRight') {
+          e.preventDefault();
+          const cur = powerOrder.indexOf(state.powerMode);
+          state.powerMode = powerOrder[(cur + 1) % powerOrder.length];
+          renderAll();
+        } else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') {
+          e.preventDefault();
+          const cur = powerOrder.indexOf(state.powerMode);
+          state.powerMode = powerOrder[(cur - 1 + powerOrder.length) % powerOrder.length];
+          renderAll();
+        }
+      } else if (state.activeWedge === 'wifi' && state.wifiView === 'list') {
+        if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          state.wifiFocusIdx = (state.wifiFocusIdx + 1) % wifiNetworks.length;
+          renderAll();
+        } else if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          state.wifiFocusIdx = (state.wifiFocusIdx - 1 + wifiNetworks.length) % wifiNetworks.length;
+          renderAll();
+        } else if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          activateWifiItem(wifiNetworks[state.wifiFocusIdx].id);
+        }
+      } else if (state.activeWedge === 'bluetooth' && state.btView === 'list') {
+        if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          state.btFocusIdx = (state.btFocusIdx + 1) % btDevices.length;
+          renderAll();
+        } else if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          state.btFocusIdx = (state.btFocusIdx - 1 + btDevices.length) % btDevices.length;
+          renderAll();
+        } else if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          activateBtItem(btDevices[state.btFocusIdx].id);
+        }
+      }
+    });
+
+    document.addEventListener('keyup', (e) => {
+      if (e.key === 'Meta' || e.key === 'OS') {
+        state.superHeld = false;
+        if (state.superSolo) {
+          e.preventDefault();
+          state.superSolo = false;
+          state.islandMode = state.islandMode === 'search' ? 'idle' : 'search';
+          renderAll();
+          if (state.islandMode === 'search') {
+            const inp = document.getElementById('launcher-input');
+            if (inp) inp.focus();
+          }
+        }
+      }
+    });
+
+    window.addEventListener('blur', () => {
+      state.superHeld = false;
+      state.superSolo = false;
+    });
+
+    document.addEventListener('DOMContentLoaded', renderAll);
+  </script>
+
+
+</body></html>

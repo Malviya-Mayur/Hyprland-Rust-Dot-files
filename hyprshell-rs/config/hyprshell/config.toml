@@ -1,0 +1,22 @@
+# HyprShell Daemon Configuration
+# Loaded automatically from $XDG_CONFIG_HOME/hyprshell/config.toml (relative to user XDG dir).
+
+[apps]
+terminal = "ghostty"
+browser = "firefox"
+file_manager = "thunar"
+editor = "nvim"
+
+[gesture]
+# Minimum mouse travel (px) while holding Super + Alt before summoning the Radial Ring
+mouse_deadzone_px = 14.0
+# Cursor polling cadence while Super + Alt is held (0% CPU when not held)
+poll_interval_ms = 16
+
+[workspaces]
+# Super + 1..9 switches up to 9 workspaces; right-edge indicator always shows 5 compact dots
+count = 9
+
+[notifications]
+# Supported: "mako", "swaync", or "internal"
+dnd_backend = "mako"
