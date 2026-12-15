@@ -1,9 +1,10 @@
 use hyprshell_core::{ShellMessage, ShellState};
 use hyprshell_theme::MattePalette;
+use iced::alignment::{Horizontal, Vertical};
 use iced::widget::{button, column, container, mouse_area};
 use iced::{Alignment, Background, Border, Element, Length};
 
-/// Zero-footprint right-edge vertical pill displaying strictly 5 workspace dots.
+/// Zero-footprint right-edge vertical pill displaying strictly 5 smoothly animated workspace dots.
 /// Supports click switching, hover + Super + scroll cycling, and slides cleanly
 /// when switching to workspaces 6..=9 via Super + 6..9.
 pub fn view<'a>(state: &'a ShellState) -> Element<'a, ShellMessage> {
@@ -28,7 +29,8 @@ pub fn view<'a>(state: &'a ShellState) -> Element<'a, ShellMessage> {
 
     for ws in &state.workspaces[start..start + visible_count] {
         let is_active = ws.id == state.active_workspace;
-        let dot_height = if is_active { 14.0 } else { 6.0 };
+        let idx = ((ws.id - 1).clamp(0, 8)) as usize;
+        let dot_height = state.anim.ws_dot_heights[idx].clamp(6.0, 14.0);
         let dot_color = if is_active {
             MattePalette::ACCENT
         } else if ws.occupied {
@@ -64,7 +66,7 @@ pub fn view<'a>(state: &'a ShellState) -> Element<'a, ShellMessage> {
         .padding([8, 4])
         .style(move |_| container::Style {
             background: Some(Background::Color(iced::Color {
-                a: 0.88,
+                a: 0.90,
                 ..MattePalette::SURFACE
             })),
             border: Border {
@@ -86,8 +88,8 @@ pub fn view<'a>(state: &'a ShellState) -> Element<'a, ShellMessage> {
     container(interactive)
         .width(Length::Fill)
         .height(Length::Fill)
-        .center_y(Length::Fill)
-        .align_x(iced::alignment::Horizontal::Right)
+        .align_x(Horizontal::Right)
+        .align_y(Vertical::Center)
         .padding([0, 8, 0, 0])
         .into()
 }

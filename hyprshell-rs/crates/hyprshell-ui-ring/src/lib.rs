@@ -4,10 +4,11 @@ use hyprshell_core::{
 use hyprshell_theme::{
     MattePalette, hub_circle_style, matte_input_style, matte_scrollable_style, pill_button_style,
 };
+use iced::alignment::{Horizontal, Vertical};
 use iced::mouse;
 use iced::widget::canvas::{self, Canvas, Geometry, Path, Stroke, Text as CanvasText};
 use iced::widget::{button, column, container, row, scrollable, stack, text, text_input};
-use iced::{Alignment, Element, Length, Point, Rectangle, Renderer, Theme};
+use iced::{Alignment, Color, Element, Length, Point, Rectangle, Renderer, Theme};
 use std::f32::consts::PI;
 
 const RING_SIZE: f32 = 640.0;
@@ -17,33 +18,59 @@ const VALUE_ARC_RADIUS: f32 = 217.0;
 const SUBARC_INNER: f32 = 224.0;
 const SUBARC_OUTER: f32 = 292.0;
 
-/// Renders the 640×640 Matte Radial Control Ring + morphing circular Center Hub.
+/// Renders the fullscreen transparent 30% matte scrim + 640×640 GPU vector Radial Control Ring
+/// + smoothly morphing circular Center Hub (strictly fixed to animated hub diameter so it NEVER covers the wedges).
 pub fn view<'a>(state: &'a ShellState) -> Element<'a, ShellMessage> {
+    let alpha = state.anim.ring_open_t.clamp(0.0, 1.0);
+
+    // Full-screen canvas handles crisp wedges, icons, arcs, AND clicking outside the ring to dismiss.
     let canvas_layer = Canvas::new(RingCanvas { state })
-        .width(Length::Fixed(RING_SIZE))
-        .height(Length::Fixed(RING_SIZE));
+        .width(Length::Fill)
+        .height(Length::Fill);
 
-    let center_hub = container(render_hub(state))
-        .width(Length::Fixed(RING_SIZE))
-        .height(Length::Fixed(RING_SIZE))
-        .center_x(Length::Fill)
-        .center_y(Length::Fill);
-
-    let ring = stack![canvas_layer, center_hub];
-
-    container(ring)
+    // Center Hub positioned cleanly at exact viewport center without overwriting its fixed diameter!
+    let center_hub_layer = container(render_hub(state))
         .width(Length::Fill)
         .height(Length::Fill)
-        .center_x(Length::Fill)
-        .center_y(Length::Fill)
-        .style(|_| container::Style {
-            background: Some(iced::Background::Color(MattePalette::SCRIM)),
+        .align_x(Horizontal::Center)
+        .align_y(Vertical::Center);
+
+    let scrim_alpha = 0.32 * alpha;
+
+    container(stack![canvas_layer, center_hub_layer])
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .style(move |_| container::Style {
+            background: Some(iced::Background::Color(Color::from_rgba(
+                0.0,
+                0.0,
+                0.0,
+                scrim_alpha,
+            ))),
             ..Default::default()
         })
         .into()
 }
 
+fn hub_circle<'a>(
+    content: impl Into<Element<'a, ShellMessage>>,
+    diameter: f32,
+    morphed: bool,
+) -> Element<'a, ShellMessage> {
+    // CRITICAL in iced 0.14: use align_x/align_y instead of center_x(Length::Fill) so fixed diameter is preserved!
+    container(content)
+        .width(Length::Fixed(diameter))
+        .height(Length::Fixed(diameter))
+        .align_x(Horizontal::Center)
+        .align_y(Vertical::Center)
+        .padding(10)
+        .style(move |t| hub_circle_style(t, morphed))
+        .into()
+}
+
 fn render_hub<'a>(state: &'a ShellState) -> Element<'a, ShellMessage> {
+    let d = state.anim.hub_diameter.clamp(108.0, 186.0);
+
     match state.active_wedge {
         None => {
             let content = column![
@@ -57,13 +84,7 @@ fn render_hub<'a>(state: &'a ShellState) -> Element<'a, ShellMessage> {
             .spacing(4)
             .align_x(Alignment::Center);
 
-            container(content)
-                .width(Length::Fixed(110.0))
-                .height(Length::Fixed(110.0))
-                .center_x(Length::Fill)
-                .center_y(Length::Fill)
-                .style(|t| hub_circle_style(t, false))
-                .into()
+            hub_circle(content, d, false)
         }
         Some(Wedge::Dnd) => {
             let content = column![
@@ -85,13 +106,7 @@ fn render_hub<'a>(state: &'a ShellState) -> Element<'a, ShellMessage> {
             .spacing(4)
             .align_x(Alignment::Center);
 
-            container(content)
-                .width(Length::Fixed(110.0))
-                .height(Length::Fixed(110.0))
-                .center_x(Length::Fill)
-                .center_y(Length::Fill)
-                .style(|t| hub_circle_style(t, false))
-                .into()
+            hub_circle(content, d, false)
         }
         Some(Wedge::Power) => {
             let content = column![
@@ -105,25 +120,35 @@ fn render_hub<'a>(state: &'a ShellState) -> Element<'a, ShellMessage> {
             .spacing(4)
             .align_x(Alignment::Center);
 
-            container(content)
-                .width(Length::Fixed(110.0))
-                .height(Length::Fixed(110.0))
-                .center_x(Length::Fill)
-                .center_y(Length::Fill)
-                .style(|t| hub_circle_style(t, false))
-                .into()
+            hub_circle(content, d, false)
         }
         Some(Wedge::Volume) => {
-            let dec = button(text("-").size(14))
-                .width(Length::Fixed(28.0))
-                .height(Length::Fixed(28.0))
-                .style(pill_button_style(false, false))
-                .on_press(ShellMessage::SetVolume(state.volume_pct.saturating_sub(10)));
-            let inc = button(text("+").size(14))
-                .width(Length::Fixed(28.0))
-                .height(Length::Fixed(28.0))
-                .style(pill_button_style(false, false))
-                .on_press(ShellMessage::SetVolume((state.volume_pct + 10).min(100)));
+            let dec = button(
+                container(text("-").size(14))
+                    .width(Length::Fill)
+                    .height(Length::Fill)
+                    .align_x(Horizontal::Center)
+                    .align_y(Vertical::Center),
+            )
+            .width(Length::Fixed(28.0))
+            .height(Length::Fixed(28.0))
+            .padding(0)
+            .style(pill_button_style(false, false))
+            .on_press(ShellMessage::SetVolume(state.volume_pct.saturating_sub(10)));
+
+            let inc = button(
+                container(text("+").size(14))
+                    .width(Length::Fill)
+                    .height(Length::Fill)
+                    .align_x(Horizontal::Center)
+                    .align_y(Vertical::Center),
+            )
+            .width(Length::Fixed(28.0))
+            .height(Length::Fixed(28.0))
+            .padding(0)
+            .style(pill_button_style(false, false))
+            .on_press(ShellMessage::SetVolume((state.volume_pct + 10).min(100)));
+
             let label = if state.muted {
                 "0%".to_string()
             } else {
@@ -136,7 +161,7 @@ fn render_hub<'a>(state: &'a ShellState) -> Element<'a, ShellMessage> {
 
             let content = column![
                 text("Volume").size(12).color(MattePalette::MUTED),
-                row![dec, text(label).size(20).color(MattePalette::ACCENT), inc]
+                row![dec, text(label).size(19).color(MattePalette::ACCENT), inc]
                     .spacing(10)
                     .align_y(Alignment::Center),
                 mute_btn,
@@ -144,36 +169,45 @@ fn render_hub<'a>(state: &'a ShellState) -> Element<'a, ShellMessage> {
             .spacing(8)
             .align_x(Alignment::Center);
 
-            container(content)
-                .width(Length::Fixed(164.0))
-                .height(Length::Fixed(164.0))
-                .center_x(Length::Fill)
-                .center_y(Length::Fill)
-                .style(|t| hub_circle_style(t, true))
-                .into()
+            hub_circle(content, d, true)
         }
         Some(Wedge::Brightness) => {
-            let dec = button(text("-").size(14))
-                .width(Length::Fixed(28.0))
-                .height(Length::Fixed(28.0))
-                .style(pill_button_style(false, false))
-                .on_press(ShellMessage::SetBrightness(
-                    state.brightness_pct.saturating_sub(10).max(5),
-                ));
-            let inc = button(text("+").size(14))
-                .width(Length::Fixed(28.0))
-                .height(Length::Fixed(28.0))
-                .style(pill_button_style(false, false))
-                .on_press(ShellMessage::SetBrightness(
-                    (state.brightness_pct + 10).min(100),
-                ));
+            let dec = button(
+                container(text("-").size(14))
+                    .width(Length::Fill)
+                    .height(Length::Fill)
+                    .align_x(Horizontal::Center)
+                    .align_y(Vertical::Center),
+            )
+            .width(Length::Fixed(28.0))
+            .height(Length::Fixed(28.0))
+            .padding(0)
+            .style(pill_button_style(false, false))
+            .on_press(ShellMessage::SetBrightness(
+                state.brightness_pct.saturating_sub(10).max(5),
+            ));
+
+            let inc = button(
+                container(text("+").size(14))
+                    .width(Length::Fill)
+                    .height(Length::Fill)
+                    .align_x(Horizontal::Center)
+                    .align_y(Vertical::Center),
+            )
+            .width(Length::Fixed(28.0))
+            .height(Length::Fixed(28.0))
+            .padding(0)
+            .style(pill_button_style(false, false))
+            .on_press(ShellMessage::SetBrightness(
+                (state.brightness_pct + 10).min(100),
+            ));
 
             let content = column![
                 text("Brightness").size(12).color(MattePalette::MUTED),
                 row![
                     dec,
                     text(format!("{}%", state.brightness_pct))
-                        .size(20)
+                        .size(19)
                         .color(MattePalette::ACCENT),
                     inc
                 ]
@@ -184,30 +218,24 @@ fn render_hub<'a>(state: &'a ShellState) -> Element<'a, ShellMessage> {
             .spacing(8)
             .align_x(Alignment::Center);
 
-            container(content)
-                .width(Length::Fixed(164.0))
-                .height(Length::Fixed(164.0))
-                .center_x(Length::Fill)
-                .center_y(Length::Fill)
-                .style(|t| hub_circle_style(t, true))
-                .into()
+            hub_circle(content, d, true)
         }
-        Some(Wedge::Wifi) => render_wifi_hub(state),
-        Some(Wedge::Bluetooth) => render_bluetooth_hub(state),
+        Some(Wedge::Wifi) => hub_circle(render_wifi_hub(state), d, true),
+        Some(Wedge::Bluetooth) => hub_circle(render_bluetooth_hub(state), d, true),
     }
 }
 
 fn render_wifi_hub<'a>(state: &'a ShellState) -> Element<'a, ShellMessage> {
-    let body: Element<'a, ShellMessage> = match state.wifi_view {
+    match state.wifi_view {
         WifiSubView::List => {
             let mut list = column![].spacing(6);
             if state.wifi_networks.is_empty() {
-                list = list.push(text("Scanning Wi-Fi...").size(12).color(MattePalette::MUTED));
+                list = list.push(text("Scanning Wi-Fi...").size(11).color(MattePalette::MUTED));
             } else {
                 for (idx, net) in state.wifi_networks.iter().enumerate() {
                     let focused = idx == state.wifi_focus_idx;
                     let ssid = net.ssid.clone();
-                    let btn = button(text(net.ssid.clone()).size(12))
+                    let btn = button(text(net.ssid.clone()).size(11))
                         .width(Length::Fill)
                         .padding([5, 10])
                         .style(pill_button_style(net.active, focused))
@@ -232,24 +260,24 @@ fn render_wifi_hub<'a>(state: &'a ShellState) -> Element<'a, ShellMessage> {
                 .unwrap_or_else(|| "DHCP".into());
 
             column![
-                button(text(format!("← {ssid}")).size(12).color(MattePalette::ACCENT))
+                button(text(format!("← {ssid}")).size(11).color(MattePalette::ACCENT))
                     .style(pill_button_style(false, false))
                     .padding([2, 8])
                     .on_press(ShellMessage::WifiBack),
                 text(band).size(11).color(MattePalette::TEXT),
                 text(ip).size(11).color(MattePalette::MUTED),
-                button(text("Disconnect").size(12))
-                    .width(Length::Fixed(120.0))
+                button(text("Disconnect").size(11))
+                    .width(Length::Fixed(118.0))
                     .padding([4, 10])
                     .style(pill_button_style(false, false))
                     .on_press(ShellMessage::WifiDisconnect(ssid.clone())),
                 button(text("Forget").size(11))
-                    .width(Length::Fixed(96.0))
+                    .width(Length::Fixed(92.0))
                     .padding([3, 10])
                     .style(pill_button_style(false, false))
                     .on_press(ShellMessage::WifiForget(ssid)),
             ]
-            .spacing(6)
+            .spacing(5)
             .align_x(Alignment::Center)
             .into()
         }
@@ -260,15 +288,15 @@ fn render_wifi_hub<'a>(state: &'a ShellState) -> Element<'a, ShellMessage> {
                 .unwrap_or_else(|| "Network".into());
             let input = text_input("Passphrase", &state.wifi_password_input)
                 .secure(!state.wifi_show_password)
-                .size(12)
+                .size(11)
                 .padding([5, 10])
-                .width(Length::Fixed(138.0))
+                .width(Length::Fixed(136.0))
                 .style(matte_input_style)
                 .on_input(ShellMessage::WifiPasswordChanged)
                 .on_submit(ShellMessage::WifiSubmitPassword);
 
             column![
-                button(text(format!("← {pending}")).size(12))
+                button(text(format!("← {pending}")).size(11))
                     .style(pill_button_style(false, false))
                     .padding([2, 8])
                     .on_press(ShellMessage::WifiBack),
@@ -279,38 +307,30 @@ fn render_wifi_hub<'a>(state: &'a ShellState) -> Element<'a, ShellMessage> {
                         .style(pill_button_style(false, false))
                         .on_press(ShellMessage::WifiToggleShowPassword),
                     button(text("Connect").size(11))
-                        .padding([4, 12])
+                        .padding([4, 10])
                         .style(pill_button_style(true, false))
                         .on_press(ShellMessage::WifiSubmitPassword),
                 ]
                 .spacing(6),
             ]
-            .spacing(8)
+            .spacing(7)
             .align_x(Alignment::Center)
             .into()
         }
-    };
-
-    container(body)
-        .width(Length::Fixed(184.0))
-        .height(Length::Fixed(184.0))
-        .center_x(Length::Fill)
-        .center_y(Length::Fill)
-        .style(|t| hub_circle_style(t, true))
-        .into()
+    }
 }
 
 fn render_bluetooth_hub<'a>(state: &'a ShellState) -> Element<'a, ShellMessage> {
-    let body: Element<'a, ShellMessage> = match state.bt_view {
+    match state.bt_view {
         BluetoothSubView::List => {
             let mut list = column![].spacing(6);
             if state.bt_devices.is_empty() {
-                list = list.push(text("No BlueZ devices").size(12).color(MattePalette::MUTED));
+                list = list.push(text("No BlueZ devices").size(11).color(MattePalette::MUTED));
             } else {
                 for (idx, dev) in state.bt_devices.iter().enumerate() {
                     let focused = idx == state.bt_focus_idx;
                     let addr = dev.address.clone();
-                    let btn = button(text(dev.name.clone()).size(12))
+                    let btn = button(text(dev.name.clone()).size(11))
                         .width(Length::Fill)
                         .padding([5, 10])
                         .style(pill_button_style(dev.connected, focused))
@@ -340,37 +360,29 @@ fn render_bluetooth_hub<'a>(state: &'a ShellState) -> Element<'a, ShellMessage> 
             let profile = dev.map(|d| d.profile.clone()).unwrap_or_else(|| "BLE".into());
 
             column![
-                button(text(format!("← {name}")).size(12).color(MattePalette::ACCENT))
+                button(text(format!("← {name}")).size(11).color(MattePalette::ACCENT))
                     .style(pill_button_style(false, false))
                     .padding([2, 8])
                     .on_press(ShellMessage::BluetoothBack),
                 text(format!("{batt} · {profile}"))
                     .size(11)
                     .color(MattePalette::TEXT),
-                button(text("Disconnect").size(12))
-                    .width(Length::Fixed(120.0))
+                button(text("Disconnect").size(11))
+                    .width(Length::Fixed(118.0))
                     .padding([4, 10])
                     .style(pill_button_style(false, false))
                     .on_press(ShellMessage::BluetoothDisconnect(addr.clone())),
                 button(text("Forget").size(11))
-                    .width(Length::Fixed(96.0))
+                    .width(Length::Fixed(92.0))
                     .padding([3, 10])
                     .style(pill_button_style(false, false))
                     .on_press(ShellMessage::BluetoothForget(addr)),
             ]
-            .spacing(6)
+            .spacing(5)
             .align_x(Alignment::Center)
             .into()
         }
-    };
-
-    container(body)
-        .width(Length::Fixed(184.0))
-        .height(Length::Fixed(184.0))
-        .center_x(Length::Fill)
-        .center_y(Length::Fill)
-        .style(|t| hub_circle_style(t, true))
-        .into()
+    }
 }
 
 struct RingCanvas<'a> {
@@ -394,10 +406,11 @@ impl<'a> canvas::Program<ShellMessage> for RingCanvas<'a> {
         let dist = (dx * dx + dy * dy).sqrt();
         let angle_deg = dy.atan2(dx).to_degrees();
         let norm = ((angle_deg % 360.0) + 360.0) % 360.0;
+        let hub_r = self.state.anim.hub_diameter * 0.5;
 
         match event {
             canvas::Event::Mouse(mouse::Event::CursorMoved { .. }) => {
-                if (INNER_RADIUS..=OUTER_RADIUS).contains(&dist) {
+                if dist > hub_r && dist <= OUTER_RADIUS {
                     *hovered = Some(Wedge::from_angle_deg(norm));
                 } else {
                     *hovered = None;
@@ -405,7 +418,7 @@ impl<'a> canvas::Program<ShellMessage> for RingCanvas<'a> {
                 None
             }
             canvas::Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)) => {
-                if (INNER_RADIUS..=OUTER_RADIUS).contains(&dist) {
+                if dist > hub_r && dist <= OUTER_RADIUS {
                     return Some(canvas::Action::publish(ShellMessage::SelectWedge(
                         Wedge::from_angle_deg(norm),
                     )));
@@ -425,6 +438,15 @@ impl<'a> canvas::Program<ShellMessage> for RingCanvas<'a> {
                         profile,
                     )));
                 }
+                // Clicking outside the ring on the scrim dismisses it cleanly.
+                let max_hit_r = if self.state.active_wedge == Some(Wedge::Power) {
+                    SUBARC_OUTER + 12.0
+                } else {
+                    OUTER_RADIUS + 24.0
+                };
+                if dist > max_hit_r {
+                    return Some(canvas::Action::publish(ShellMessage::DismissOverlays));
+                }
                 None
             }
             _ => None,
@@ -441,6 +463,13 @@ impl<'a> canvas::Program<ShellMessage> for RingCanvas<'a> {
     ) -> Vec<Geometry> {
         let mut frame = canvas::Frame::new(renderer, bounds.size());
         let center = Point::new(bounds.width / 2.0, bounds.height / 2.0);
+        let t = self.state.anim.ring_open_t.clamp(0.0, 1.0);
+        let scale = 0.88 + 0.12 * t;
+        let _ = RING_SIZE;
+
+        let r_in = INNER_RADIUS * scale;
+        let r_out = OUTER_RADIUS * scale;
+        let r_val = VALUE_ARC_RADIUS * scale;
 
         let wedge_angles: [(Wedge, f32, f32); 6] = [
             (Wedge::Wifi, 241.0, 299.0),
@@ -457,17 +486,23 @@ impl<'a> canvas::Program<ShellMessage> for RingCanvas<'a> {
             let focused = self.state.active_wedge.is_none() && self.state.focused_wedge == wedge;
             let is_hovered = *hovered == Some(wedge);
 
-            let path = annular_sector(center, INNER_RADIUS, OUTER_RADIUS, start_deg, end_deg);
-            let fill = if active || focused || is_hovered {
-                MattePalette::RAISED
-            } else {
-                MattePalette::SURFACE
-            };
-            let stroke_color = if active || focused {
-                MattePalette::ACCENT
-            } else {
-                MattePalette::BORDER
-            };
+            let path = annular_sector(center, r_in, r_out, start_deg, end_deg);
+            let fill = with_alpha(
+                if active || focused || is_hovered {
+                    MattePalette::RAISED
+                } else {
+                    MattePalette::SURFACE
+                },
+                t,
+            );
+            let stroke_color = with_alpha(
+                if active || focused {
+                    MattePalette::ACCENT
+                } else {
+                    MattePalette::BORDER
+                },
+                t,
+            );
 
             frame.fill(&path, fill);
             frame.stroke(
@@ -477,58 +512,79 @@ impl<'a> canvas::Program<ShellMessage> for RingCanvas<'a> {
                     .with_width(if active || focused { 1.8 } else { 1.2 }),
             );
 
-            // Wedge label centered along bisector
+            // Crisp vector icon + label centered along wedge bisector
             let mid_rad = ((start_deg + end_deg) / 2.0).to_radians();
-            let label_r = (INNER_RADIUS + OUTER_RADIUS) / 2.0;
-            let label_pos = Point::new(
-                center.x + label_r * mid_rad.cos(),
-                center.y + label_r * mid_rad.sin(),
+            let mid_r = (r_in + r_out) / 2.0;
+            let anchor = Point::new(
+                center.x + mid_r * mid_rad.cos(),
+                center.y + mid_r * mid_rad.sin(),
             );
-            frame.fill_text(CanvasText {
-                content: wedge.label().to_string(),
-                position: label_pos,
-                color: if active || focused {
-                    MattePalette::TEXT
+            let icon_color = with_alpha(
+                if active || focused {
+                    MattePalette::ACCENT
                 } else {
                     MattePalette::MUTED
                 },
-                size: 12.0.into(),
-                align_x: iced::alignment::Horizontal::Center.into(),
-                align_y: iced::alignment::Vertical::Center,
+                t,
+            );
+            draw_wedge_icon(
+                &mut frame,
+                wedge,
+                Point::new(anchor.x, anchor.y - 10.0),
+                icon_color,
+            );
+
+            frame.fill_text(CanvasText {
+                content: wedge.label().to_string(),
+                position: Point::new(anchor.x, anchor.y + 13.0),
+                color: with_alpha(
+                    if active || focused {
+                        MattePalette::TEXT
+                    } else {
+                        MattePalette::MUTED
+                    },
+                    t,
+                ),
+                size: 11.5.into(),
+                align_x: Horizontal::Center.into(),
+                align_y: Vertical::Center,
                 ..CanvasText::default()
             });
         }
 
-        // Dynamic outer progress arc for Volume / Brightness
+        // Animated Outer Value Arc for Volume / Brightness
         if let Some(wedge @ (Wedge::Volume | Wedge::Brightness)) = self.state.active_wedge {
             let (start_deg, pct) = match wedge {
-                Wedge::Volume => (2.0, if self.state.muted { 0 } else { self.state.volume_pct }),
-                Wedge::Brightness => (62.0, self.state.brightness_pct),
+                Wedge::Volume => (2.0, self.state.anim.displayed_volume),
+                Wedge::Brightness => (62.0, self.state.anim.displayed_brightness),
                 _ => unreachable!(),
             };
-            let track = arc_stroke(center, VALUE_ARC_RADIUS, start_deg, start_deg + 56.0);
+            let track = arc_stroke(center, r_val, start_deg, start_deg + 56.0);
             frame.stroke(
                 &track,
                 Stroke::default()
-                    .with_color(MattePalette::BORDER)
+                    .with_color(with_alpha(MattePalette::BORDER, t))
                     .with_width(6.0)
                     .with_line_cap(canvas::LineCap::Round),
             );
-            if pct > 0 {
-                let sweep = 56.0 * (pct as f32 / 100.0);
-                let fill_arc = arc_stroke(center, VALUE_ARC_RADIUS, start_deg, start_deg + sweep);
+            if pct > 0.5 {
+                let sweep = 56.0 * (pct.clamp(0.0, 100.0) / 100.0);
+                let fill_arc = arc_stroke(center, r_val, start_deg, start_deg + sweep);
                 frame.stroke(
                     &fill_arc,
                     Stroke::default()
-                        .with_color(MattePalette::ACCENT)
+                        .with_color(with_alpha(MattePalette::ACCENT, t))
                         .with_width(6.0)
                         .with_line_cap(canvas::LineCap::Round),
                 );
             }
         }
 
-        // Concentric 3-segment Power Profile sub-arc
-        if self.state.active_wedge == Some(Wedge::Power) {
+        // Animated Concentric 3-Segment Power Profile Sub-Arc
+        let p_t = self.state.anim.power_arc_t.clamp(0.0, 1.0);
+        if p_t > 0.02 {
+            let s_in = SUBARC_INNER * scale;
+            let s_out = (SUBARC_INNER + (SUBARC_OUTER - SUBARC_INNER) * p_t) * scale;
             let segments: [(PowerProfile, f32, f32); 3] = [
                 (PowerProfile::Performance, 121.0, 139.0),
                 (PowerProfile::Balanced, 141.0, 159.0),
@@ -536,44 +592,144 @@ impl<'a> canvas::Program<ShellMessage> for RingCanvas<'a> {
             ];
             for (prof, s_deg, e_deg) in segments {
                 let is_active = self.state.power_profile == prof;
-                let p = annular_sector(center, SUBARC_INNER, SUBARC_OUTER, s_deg, e_deg);
+                let p = annular_sector(center, s_in, s_out, s_deg, e_deg);
                 frame.fill(
                     &p,
-                    if is_active {
-                        MattePalette::ACCENT
-                    } else {
-                        MattePalette::SURFACE
-                    },
+                    with_alpha(
+                        if is_active {
+                            MattePalette::ACCENT
+                        } else {
+                            MattePalette::SURFACE
+                        },
+                        p_t * t,
+                    ),
                 );
                 frame.stroke(
                     &p,
                     Stroke::default()
-                        .with_color(if is_active {
-                            MattePalette::ACCENT
-                        } else {
-                            MattePalette::BORDER
-                        })
+                        .with_color(with_alpha(
+                            if is_active {
+                                MattePalette::ACCENT
+                            } else {
+                                MattePalette::BORDER
+                            },
+                            p_t * t,
+                        ))
                         .with_width(if is_active { 1.4 } else { 1.2 }),
                 );
                 let mid = ((s_deg + e_deg) / 2.0).to_radians();
-                let r = (SUBARC_INNER + SUBARC_OUTER) / 2.0;
+                let r = (s_in + s_out) / 2.0;
                 frame.fill_text(CanvasText {
                     content: prof.short_label().to_string(),
                     position: Point::new(center.x + r * mid.cos(), center.y + r * mid.sin()),
-                    color: if is_active {
-                        MattePalette::ON_ACCENT
-                    } else {
-                        MattePalette::MUTED
-                    },
+                    color: with_alpha(
+                        if is_active {
+                            MattePalette::ON_ACCENT
+                        } else {
+                            MattePalette::MUTED
+                        },
+                        p_t * t,
+                    ),
                     size: 11.5.into(),
-                    align_x: iced::alignment::Horizontal::Center.into(),
-                    align_y: iced::alignment::Vertical::Center,
+                    align_x: Horizontal::Center.into(),
+                    align_y: Vertical::Center,
                     ..CanvasText::default()
                 });
             }
         }
 
         vec![frame.into_geometry()]
+    }
+}
+
+fn draw_wedge_icon(frame: &mut canvas::Frame, wedge: Wedge, c: Point, color: Color) {
+    let stroke = Stroke::default()
+        .with_color(color)
+        .with_width(1.7)
+        .with_line_cap(canvas::LineCap::Round)
+        .with_line_join(canvas::LineJoin::Round);
+
+    match wedge {
+        Wedge::Wifi => {
+            for r in [5.5, 9.5, 13.5] {
+                let a = arc_stroke(Point::new(c.x, c.y + 6.0), r, 225.0, 315.0);
+                frame.stroke(&a, stroke);
+            }
+            frame.fill(&Path::circle(Point::new(c.x, c.y + 6.0), 1.6), color);
+        }
+        Wedge::Bluetooth => {
+            let p = Path::new(|b| {
+                b.move_to(Point::new(c.x - 4.5, c.y - 4.5));
+                b.line_to(Point::new(c.x + 4.5, c.y + 4.5));
+                b.line_to(Point::new(c.x, c.y + 9.0));
+                b.line_to(Point::new(c.x, c.y - 9.0));
+                b.line_to(Point::new(c.x + 4.5, c.y - 4.5));
+                b.line_to(Point::new(c.x - 4.5, c.y + 4.5));
+            });
+            frame.stroke(&p, stroke);
+        }
+        Wedge::Volume => {
+            let spk = Path::new(|b| {
+                b.move_to(Point::new(c.x - 9.0, c.y - 3.0));
+                b.line_to(Point::new(c.x - 5.0, c.y - 3.0));
+                b.line_to(Point::new(c.x, c.y - 7.5));
+                b.line_to(Point::new(c.x, c.y + 7.5));
+                b.line_to(Point::new(c.x - 5.0, c.y + 3.0));
+                b.line_to(Point::new(c.x - 9.0, c.y + 3.0));
+                b.close();
+            });
+            frame.stroke(&spk, stroke);
+            frame.stroke(&arc_stroke(Point::new(c.x + 1.0, c.y), 5.0, -45.0, 45.0), stroke);
+            frame.stroke(&arc_stroke(Point::new(c.x + 1.0, c.y), 9.0, -50.0, 50.0), stroke);
+        }
+        Wedge::Brightness => {
+            frame.stroke(&Path::circle(c, 4.5), stroke);
+            for i in 0..8 {
+                let a = (i as f32 * 45.0).to_radians();
+                let ray = Path::line(
+                    Point::new(c.x + 7.2 * a.cos(), c.y + 7.2 * a.sin()),
+                    Point::new(c.x + 10.2 * a.cos(), c.y + 10.2 * a.sin()),
+                );
+                frame.stroke(&ray, stroke);
+            }
+        }
+        Wedge::Power => {
+            let bolt = Path::new(|b| {
+                b.move_to(Point::new(c.x + 1.5, c.y - 9.5));
+                b.line_to(Point::new(c.x - 6.0, c.y + 1.0));
+                b.line_to(Point::new(c.x, c.y + 1.0));
+                b.line_to(Point::new(c.x - 1.5, c.y + 9.5));
+                b.line_to(Point::new(c.x + 6.0, c.y - 1.0));
+                b.line_to(Point::new(c.x, c.y - 1.0));
+                b.close();
+            });
+            frame.stroke(&bolt, stroke);
+        }
+        Wedge::Dnd => {
+            let bell = Path::new(|b| {
+                b.move_to(Point::new(c.x - 6.0, c.y + 4.0));
+                b.line_to(Point::new(c.x - 5.0, c.y - 3.0));
+                b.line_to(Point::new(c.x, c.y - 7.5));
+                b.line_to(Point::new(c.x + 5.0, c.y - 3.0));
+                b.line_to(Point::new(c.x + 6.0, c.y + 4.0));
+                b.close();
+            });
+            frame.stroke(&bell, stroke);
+            frame.stroke(
+                &Path::line(
+                    Point::new(c.x - 8.0, c.y - 7.5),
+                    Point::new(c.x + 8.0, c.y + 7.5),
+                ),
+                stroke,
+            );
+        }
+    }
+}
+
+fn with_alpha(c: Color, alpha: f32) -> Color {
+    Color {
+        a: c.a * alpha.clamp(0.0, 1.0),
+        ..c
     }
 }
 

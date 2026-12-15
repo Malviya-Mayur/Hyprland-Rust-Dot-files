@@ -1,4 +1,4 @@
-use iced::widget::{button, container, scrollable, text_input};
+use iced::widget::{button, container, progress_bar, scrollable, text_input};
 use iced::{Background, Border, Color, Shadow, Theme, Vector};
 
 /// Matte Dark palette matching the HyprShell visual specification.
@@ -18,8 +18,16 @@ impl MattePalette {
     pub const WARNING: Color = Color::from_rgb(0.549, 0.384, 0.122); // #8C621F
     pub const ERROR: Color = Color::from_rgb(0.620, 0.231, 0.231); // #9E3B3B
 
-    pub const SCRIM: Color = Color::from_rgba(0.0, 0.0, 0.0, 0.30);
+    pub const SCRIM: Color = Color::from_rgba(0.0, 0.0, 0.0, 0.32);
     pub const TRANSPARENT: Color = Color::TRANSPARENT;
+}
+
+/// Root Wayland surface style — strictly TRANSPARENT so iced never paints an opaque white backdrop.
+pub fn transparent_window_style(_theme: &Theme) -> iced::theme::Style {
+    iced::theme::Style {
+        background_color: Color::TRANSPARENT,
+        text_color: MattePalette::TEXT,
+    }
 }
 
 pub fn matte_surface_style(_theme: &Theme, radius: f32, accent_border: bool) -> container::Style {
@@ -36,9 +44,9 @@ pub fn matte_surface_style(_theme: &Theme, radius: f32, accent_border: bool) -> 
             radius: radius.into(),
         },
         shadow: Shadow {
-            color: Color::from_rgba(0.0, 0.0, 0.0, 0.55),
-            offset: Vector::new(0.0, 12.0),
-            blur_radius: 28.0,
+            color: Color::from_rgba(0.0, 0.0, 0.0, 0.52),
+            offset: Vector::new(0.0, 10.0),
+            blur_radius: 22.0,
         },
         ..Default::default()
     }
@@ -67,9 +75,9 @@ pub fn hub_circle_style(_theme: &Theme, morphed: bool) -> container::Style {
             radius: 9999.0.into(),
         },
         shadow: Shadow {
-            color: Color::from_rgba(0.0, 0.0, 0.0, 0.56),
-            offset: Vector::new(0.0, 14.0),
-            blur_radius: 32.0,
+            color: Color::from_rgba(0.0, 0.0, 0.0, 0.54),
+            offset: Vector::new(0.0, 12.0),
+            blur_radius: 26.0,
         },
         ..Default::default()
     }
@@ -118,7 +126,7 @@ pub fn tile_button_style(selected: bool) -> impl Fn(&Theme, button::Status) -> b
             background: Some(Background::Color(if selected {
                 MattePalette::RAISED
             } else if hovered {
-                Color::from_rgba(0.173, 0.176, 0.196, 0.65)
+                Color::from_rgba(0.173, 0.176, 0.196, 0.85)
             } else {
                 MattePalette::BASE
             })),
@@ -134,6 +142,18 @@ pub fn tile_button_style(selected: bool) -> impl Fn(&Theme, button::Status) -> b
             },
             ..Default::default()
         }
+    }
+}
+
+pub fn matte_progress_style(_theme: &Theme) -> progress_bar::Style {
+    progress_bar::Style {
+        background: Background::Color(MattePalette::RAISED),
+        bar: Background::Color(MattePalette::ACCENT),
+        border: Border {
+            color: Color::TRANSPARENT,
+            width: 0.0,
+            radius: 9999.0.into(),
+        },
     }
 }
 

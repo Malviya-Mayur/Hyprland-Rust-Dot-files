@@ -1,19 +1,19 @@
 use hyprshell_core::{
     ArrowDir, BluetoothSubView, HubTab, IpcCommand, IslandMode, LauncherKind, MediaCommand,
-    ShellConfig, ShellMessage, ShellState, Wedge, WifiSubView, socket_path,
+    PowerProfile, ShellConfig, ShellMessage, ShellState, Wedge, WifiSubView, socket_path,
 };
 use hyprshell_services::{
     audio, bluetooth, brightness, hyprland, launcher, monitor, mpris, network, power, session,
 };
+use hyprshell_theme::transparent_window_style;
 use iced::keyboard::{self, Key, key::Named};
 use iced::mouse;
 use iced::window::Id;
-use iced::{Element, Event, Subscription, Task, event, time};
+use iced::{Element, Event, Subscription, Task, Theme, event, time};
 use iced_layershell::reexport::{Anchor, KeyboardInteractivity, Layer};
 use iced_layershell::settings::{LayerShellSettings, NewLayerShellSettings, Settings};
 use iced_layershell::to_layer_message;
 use std::collections::HashMap;
-use std::sync::Arc;
 use std::time::Duration;
 use tokio::io::AsyncBufReadExt;
 use tokio::net::UnixListener;
@@ -41,8 +41,6 @@ struct HyprShellDaemon {
     surfaces: HashMap<Id, SurfaceRole>,
     ring_surface_id: Option<Id>,
     island_surface_id: Option<Id>,
-    session_bus: Option<Arc<zbus::Connection>>,
-    system_bus: Option<Arc<zbus::Connection>>,
     super_held: bool,
 }
 
@@ -54,17 +52,19 @@ fn main() -> Result<(), iced_layershell::Error> {
         )
         .init();
 
-    info!("Starting hyprshell-daemon (Pure Rust · iced + iced_layershell)");
+    info!("Starting hyprshell-daemon (Pure Rust · iced + iced_layershell · Transparent Alpha)");
 
     iced_layershell::build_pattern::daemon(
         HyprShellDaemon::namespace,
         HyprShellDaemon::update,
         HyprShellDaemon::view,
     )
+    .theme(|_| Theme::Dark)
+    .style(|_state, theme| transparent_window_style(theme))
     .subscription(HyprShellDaemon::subscription)
     .settings(Settings {
         layer_settings: LayerShellSettings {
-            size: Some((30, 140)),
+            size: Some((30, 144)),
             anchor: Anchor::Right,
             layer: Layer::Top,
             exclusive_zone: 0,
@@ -74,6 +74,15 @@ fn main() -> Result<(), iced_layershell::Error> {
         ..Default::default()
     })
     .run_with(HyprShellDaemon::boot)
+}
+
+fn island_surface_size(mode: IslandMode) -> (u32, u32) {
+    match mode {
+        // Compact tight bounding box when idle so clicks outside the pill pass through to desktop apps
+        IslandMode::Idle => (156, 68),
+        IslandMode::Hub => (504, 384),
+        IslandMode::Search => (596, 412),
+    }
 }
 
 impl HyprShellDaemon {
@@ -87,6 +96,7 @@ impl HyprShellDaemon {
         state.launcher_entries = launcher::scan_entries(&config);
         if let Ok(b) = brightness::get_brightness_pct() {
             state.brightness_pct = b;
+            state.anim.displayed_brightness = b as f32;
         }
 
         let island_id = Id::unique();
@@ -98,15 +108,13 @@ impl HyprShellDaemon {
             surfaces,
             ring_surface_id: None,
             island_surface_id: Some(island_id),
-            session_bus: None,
-            system_bus: None,
             super_held: false,
         };
 
         let spawn_island = Task::done(DaemonMsg::NewLayerShell {
             id: island_id,
             settings: NewLayerShellSettings {
-                size: Some((600, 420)),
+                size: Some(island_surface_size(IslandMode::Idle)),
                 anchor: Anchor::Bottom,
                 layer: Layer::Top,
                 exclusive_zone: Some(0),
@@ -136,19 +144,30 @@ impl HyprShellDaemon {
         (daemon, initial_sync)
     }
 
+    fn sync_island_surface(&self) -> Task<DaemonMsg> {
+        let Some(id) = self.island_surface_id else {
+            return Task::none();
+        };
+        Task::done(DaemonMsg::SizeChange {
+            id,
+            size: island_surface_size(self.state.island_mode),
+        })
+    }
+
     fn spawn_or_close_ring(&mut self, open: bool) -> Task<DaemonMsg> {
         self.state.ring_open = open;
         if open {
             if self.ring_surface_id.is_some() {
                 return Task::none();
             }
+            self.state.anim.ring_open_t = 0.0;
             let id = Id::unique();
             self.ring_surface_id = Some(id);
             self.surfaces.insert(id, SurfaceRole::RadialRing);
             Task::done(DaemonMsg::NewLayerShell {
                 id,
                 settings: NewLayerShellSettings {
-                    size: None, // Full overlay scrim with centered 640x640 ring
+                    size: None, // Full transparent overlay scrim with centered 640x640 ring
                     anchor: Anchor::Top | Anchor::Bottom | Anchor::Left | Anchor::Right,
                     layer: Layer::Overlay,
                     exclusive_zone: Some(-1),
@@ -159,6 +178,8 @@ impl HyprShellDaemon {
         } else if let Some(id) = self.ring_surface_id.take() {
             self.surfaces.remove(&id);
             self.state.active_wedge = None;
+            self.state.anim.ring_open_t = 0.0;
+            self.state.anim.power_arc_t = 0.0;
             Task::done(DaemonMsg::RemoveWindow(id))
         } else {
             Task::none()
@@ -227,7 +248,7 @@ impl HyprShellDaemon {
                 self.state.island_mode = next;
                 self.state.search_query.clear();
                 self.state.search_selected_idx = 0;
-                Task::none()
+                self.sync_island_surface()
             }
             IpcCommand::ToggleHub => self.handle_shell(ShellMessage::ToggleHub),
             IpcCommand::SwitchWorkspace { id } => {
@@ -266,6 +287,79 @@ impl HyprShellDaemon {
                 Key::Named(Named::ArrowUp) if self.state.island_mode == IslandMode::Search => {
                     self.handle_shell(ShellMessage::SearchMoveSelection(-1))
                 }
+                Key::Named(Named::ArrowRight) | Key::Named(Named::ArrowUp)
+                    if self.state.ring_open =>
+                {
+                    match self.state.active_wedge {
+                        Some(Wedge::Volume) => self.handle_shell(ShellMessage::SetVolume(
+                            (self.state.volume_pct + 5).min(100),
+                        )),
+                        Some(Wedge::Brightness) => self.handle_shell(ShellMessage::SetBrightness(
+                            (self.state.brightness_pct + 5).min(100),
+                        )),
+                        Some(Wedge::Power) => {
+                            let idx = PowerProfile::ALL
+                                .iter()
+                                .position(|p| *p == self.state.power_profile)
+                                .unwrap_or(1);
+                            let next = PowerProfile::ALL[(idx + 1) % PowerProfile::ALL.len()];
+                            self.handle_shell(ShellMessage::SetPowerProfile(next))
+                        }
+                        None => {
+                            let next = Wedge::ALL[(self.state.focused_wedge.index() + 1) % 6];
+                            self.state.focused_wedge = next;
+                            Task::none()
+                        }
+                        _ => Task::none(),
+                    }
+                }
+                Key::Named(Named::ArrowLeft) | Key::Named(Named::ArrowDown)
+                    if self.state.ring_open =>
+                {
+                    match self.state.active_wedge {
+                        Some(Wedge::Volume) => self.handle_shell(ShellMessage::SetVolume(
+                            self.state.volume_pct.saturating_sub(5),
+                        )),
+                        Some(Wedge::Brightness) => self.handle_shell(ShellMessage::SetBrightness(
+                            self.state.brightness_pct.saturating_sub(5).max(5),
+                        )),
+                        Some(Wedge::Power) => {
+                            let idx = PowerProfile::ALL
+                                .iter()
+                                .position(|p| *p == self.state.power_profile)
+                                .unwrap_or(1);
+                            let next = PowerProfile::ALL
+                                [(idx + PowerProfile::ALL.len() - 1) % PowerProfile::ALL.len()];
+                            self.handle_shell(ShellMessage::SetPowerProfile(next))
+                        }
+                        None => {
+                            let next = Wedge::ALL[(self.state.focused_wedge.index() + 5) % 6];
+                            self.state.focused_wedge = next;
+                            Task::none()
+                        }
+                        _ => Task::none(),
+                    }
+                }
+                Key::Named(Named::Enter) if self.state.ring_open && self.state.active_wedge.is_none() => {
+                    let w = self.state.focused_wedge;
+                    self.handle_shell(ShellMessage::SelectWedge(w))
+                }
+                Key::Named(Named::Backspace) if self.state.ring_open => {
+                    self.state.active_wedge = None;
+                    Task::none()
+                }
+                Key::Character(ref ch) if self.state.ring_open => match ch.as_str() {
+                    "m" | "M" if self.state.active_wedge == Some(Wedge::Volume) => {
+                        self.handle_shell(ShellMessage::ToggleMute)
+                    }
+                    "1" => self.handle_shell(ShellMessage::SelectWedge(Wedge::Wifi)),
+                    "2" => self.handle_shell(ShellMessage::SelectWedge(Wedge::Bluetooth)),
+                    "3" => self.handle_shell(ShellMessage::SelectWedge(Wedge::Volume)),
+                    "4" => self.handle_shell(ShellMessage::SelectWedge(Wedge::Brightness)),
+                    "5" => self.handle_shell(ShellMessage::SelectWedge(Wedge::Power)),
+                    "6" => self.handle_shell(ShellMessage::SelectWedge(Wedge::Dnd)),
+                    _ => Task::none(),
+                },
                 _ => Task::none(),
             },
             _ => Task::none(),
@@ -274,6 +368,10 @@ impl HyprShellDaemon {
 
     fn handle_shell(&mut self, msg: ShellMessage) -> Task<DaemonMsg> {
         match msg {
+            ShellMessage::AnimationTick => {
+                self.state.step_animations(0.016);
+                Task::none()
+            }
             ShellMessage::ToggleRing => {
                 let next = !self.state.ring_open;
                 self.spawn_or_close_ring(next)
@@ -303,7 +401,7 @@ impl HyprShellDaemon {
                 if self.state.island_mode != IslandMode::Idle {
                     self.state.island_mode = IslandMode::Idle;
                     self.state.search_query.clear();
-                    return Task::none();
+                    return self.sync_island_surface();
                 }
                 if self.state.ring_open {
                     if self.state.active_wedge == Some(Wedge::Wifi)
@@ -587,11 +685,11 @@ impl HyprShellDaemon {
                         HubTab::Calendar
                     };
                 }
-                Task::none()
+                self.sync_island_surface()
             }
             ShellMessage::SetIslandMode(mode) => {
                 self.state.island_mode = mode;
-                Task::none()
+                self.sync_island_surface()
             }
             ShellMessage::SetHubTab(tab) => {
                 self.state.hub_tab = tab;
@@ -658,13 +756,15 @@ impl HyprShellDaemon {
             }
             ShellMessage::TriggerPowerAction(act) => {
                 self.state.island_mode = IslandMode::Idle;
-                Task::perform(
+                let resize = self.sync_island_surface();
+                let exec = Task::perform(
                     async move {
                         let conn = zbus::Connection::system().await?;
                         session::execute_power_action(&conn, act).await
                     },
                     |_| DaemonMsg::Noop,
-                )
+                );
+                Task::batch([resize, exec])
             }
             ShellMessage::SetSearchTab(tab) => {
                 self.state.search_tab = tab;
@@ -699,21 +799,31 @@ impl HyprShellDaemon {
                 };
                 self.state.island_mode = IslandMode::Idle;
                 self.state.search_query.clear();
+                let resize = self.sync_island_surface();
 
                 if entry.kind == LauncherKind::Calculator {
-                    return Task::perform(session::copy_to_clipboard(&entry.exec), |_| {
-                        DaemonMsg::Noop
-                    });
+                    return Task::batch([
+                        resize,
+                        Task::perform(session::copy_to_clipboard(&entry.exec), |_| {
+                            DaemonMsg::Noop
+                        }),
+                    ]);
                 }
                 if entry.exec == "internal:toggle-ring" {
                     let next = !self.state.ring_open;
-                    return self.spawn_or_close_ring(next);
+                    return Task::batch([resize, self.spawn_or_close_ring(next)]);
                 }
                 if entry.exec == "internal:media-toggle" {
-                    return self.handle_shell(ShellMessage::MediaControl(MediaCommand::PlayPause));
+                    return Task::batch([
+                        resize,
+                        self.handle_shell(ShellMessage::MediaControl(MediaCommand::PlayPause)),
+                    ]);
                 }
 
-                Task::perform(hyprland::dispatch_exec(&entry.exec), |_| DaemonMsg::Noop)
+                Task::batch([
+                    resize,
+                    Task::perform(hyprland::dispatch_exec(&entry.exec), |_| DaemonMsg::Noop),
+                ])
             }
             ShellMessage::ClockTick => Task::batch([
                 Task::perform(
@@ -762,10 +872,16 @@ impl HyprShellDaemon {
             Subscription::run(hyprland_workspace_stream),
         ];
 
+        // 60fps animation frame subscription ONLY while transitions or waveform are active (0% idle CPU).
+        if self.state.needs_animation_frame() {
+            subs.push(
+                time::every(Duration::from_millis(16))
+                    .map(|_| DaemonMsg::Shell(ShellMessage::AnimationTick)),
+            );
+        }
+
         // Poll cursor position ONLY while Super + Alt is actively held (0% idle CPU).
         if self.state.gesture_armed && !self.state.ring_open {
-            let interval = self.state.config.gesture.poll_interval_ms.max(8);
-            subs.push(time::every(Duration::from_millis(interval)).map(|_| DaemonMsg::Noop));
             subs.push(Subscription::run(cursor_gesture_stream));
         }
 

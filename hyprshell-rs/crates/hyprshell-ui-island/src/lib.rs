@@ -4,11 +4,16 @@ use hyprshell_core::{
     ShellState,
 };
 use hyprshell_theme::{
-    MattePalette, matte_card_style, matte_input_style, matte_scrollable_style, matte_surface_style,
-    pill_button_style, tile_button_style,
+    MattePalette, matte_card_style, matte_input_style, matte_progress_style,
+    matte_scrollable_style, matte_surface_style, pill_button_style, tile_button_style,
 };
-use iced::widget::{Space, button, column, container, progress_bar, row, scrollable, text, text_input};
-use iced::{Alignment, Element, Length};
+use iced::alignment::{Horizontal, Vertical};
+use iced::mouse;
+use iced::widget::canvas::{self, Canvas, Geometry, Path};
+use iced::widget::{
+    Space, button, column, container, progress_bar, row, scrollable, text, text_input,
+};
+use iced::{Alignment, Element, Length, Point, Rectangle, Renderer, Size, Theme};
 
 pub fn view<'a>(state: &'a ShellState) -> Element<'a, ShellMessage> {
     let island: Element<'a, ShellMessage> = match state.island_mode {
@@ -20,36 +25,40 @@ pub fn view<'a>(state: &'a ShellState) -> Element<'a, ShellMessage> {
     container(island)
         .width(Length::Fill)
         .height(Length::Fill)
-        .align_x(iced::alignment::Horizontal::Center)
-        .align_y(iced::alignment::Vertical::Bottom)
-        .padding([0, 0, 20, 0])
+        .align_x(Horizontal::Center)
+        .align_y(Vertical::Bottom)
+        .padding([0, 0, 14, 0])
         .into()
 }
 
 fn view_idle<'a>(state: &'a ShellState) -> Element<'a, ShellMessage> {
-    let now_str = Local::now().format("%H:%M").to_string();
-    let label = if state.any_media_playing() {
-        let src = state
-            .active_media_player()
-            .map(|p| p.source_label.as_str())
-            .unwrap_or("Audio");
-        format!("▮▮▮ {src}")
+    let content: Element<'a, ShellMessage> = if state.any_media_playing() {
+        Canvas::new(WaveformCanvas {
+            phase: state.anim.wave_phase,
+        })
+        .width(Length::Fixed(36.0))
+        .height(Length::Fixed(18.0))
+        .into()
     } else {
-        now_str
+        text(Local::now().format("%H:%M").to_string())
+            .size(12)
+            .color(MattePalette::TEXT)
+            .into()
     };
 
-    let pill = button(
-        text(label)
-            .size(12)
-            .color(if state.any_media_playing() {
-                MattePalette::ACCENT
-            } else {
-                MattePalette::TEXT
-            }),
-    )
-    .padding([8, 18])
-    .style(pill_button_style(false, false))
-    .on_press(ShellMessage::ToggleHub);
+    let pill_inner = container(content)
+        .width(Length::Fixed(state.anim.island_width.clamp(104.0, 132.0)))
+        .height(Length::Fixed(34.0))
+        .align_x(Horizontal::Center)
+        .align_y(Vertical::Center);
+
+    let pill = button(pill_inner)
+        .padding(0)
+        .style(|_, _| button::Style {
+            background: None,
+            ..Default::default()
+        })
+        .on_press(ShellMessage::ToggleHub);
 
     container(pill)
         .style(|t| matte_surface_style(t, 9999.0, false))
@@ -77,8 +86,7 @@ fn view_hub<'a>(state: &'a ShellState) -> Element<'a, ShellMessage> {
     ]
     .spacing(6);
 
-    let header = row![tabs, Space::with_width(Length::Fill), actions]
-        .align_y(Alignment::Center);
+    let header = row![tabs, Space::with_width(Length::Fill), actions].align_y(Alignment::Center);
 
     let body: Element<'a, ShellMessage> = match state.hub_tab {
         HubTab::Calendar => render_calendar(state),
@@ -87,8 +95,10 @@ fn view_hub<'a>(state: &'a ShellState) -> Element<'a, ShellMessage> {
         HubTab::Power => render_power(),
     };
 
+    let w = state.anim.island_width.clamp(420.0, 480.0);
+
     container(column![header, body].spacing(12))
-        .width(Length::Fixed(452.0))
+        .width(Length::Fixed(w))
         .padding(14)
         .style(|t| matte_surface_style(t, 20.0, true))
         .into()
@@ -152,7 +162,9 @@ fn render_calendar<'a>(state: &'a ShellState) -> Element<'a, ShellMessage> {
         weekday_row = weekday_row.push(
             container(text(day).size(11).color(MattePalette::MUTED))
                 .width(Length::Fill)
-                .center_x(Length::Fill),
+                .height(Length::Fixed(20.0))
+                .align_x(Horizontal::Center)
+                .align_y(Vertical::Center),
         );
     }
     grid = grid.push(weekday_row);
@@ -168,6 +180,7 @@ fn render_calendar<'a>(state: &'a ShellState) -> Element<'a, ShellMessage> {
         let is_today = state.cal_year == now.year()
             && state.cal_month == now.month()
             && day == now.day();
+        // Fixed 28px height preserved with align_x/align_y (no center_y(Length::Fill) stretch!)
         let cell = container(
             text(format!("{day}"))
                 .size(12)
@@ -178,9 +191,9 @@ fn render_calendar<'a>(state: &'a ShellState) -> Element<'a, ShellMessage> {
                 }),
         )
         .width(Length::Fill)
-        .height(Length::Fixed(26.0))
-        .center_x(Length::Fill)
-        .center_y(Length::Fill)
+        .height(Length::Fixed(28.0))
+        .align_x(Horizontal::Center)
+        .align_y(Vertical::Center)
         .style(move |_| container::Style {
             background: if is_today {
                 Some(iced::Background::Color(MattePalette::ACCENT))
@@ -290,7 +303,11 @@ fn render_media<'a>(state: &'a ShellState) -> Element<'a, ShellMessage> {
     }
     content = content
         .push(info_row)
-        .push(progress_bar(0.0..=1.0, progress).height(Length::Fixed(5.0)))
+        .push(
+            progress_bar(0.0..=1.0, progress)
+                .girth(Length::Fixed(5.0))
+                .style(matte_progress_style),
+        )
         .push(controls);
 
     content.into()
@@ -310,7 +327,9 @@ fn render_monitor<'a>(state: &'a ShellState) -> Element<'a, ShellMessage> {
                     .size(12)
                     .color(MattePalette::TEXT),
             ],
-            progress_bar(0.0..=100.0, m.cpu_percent as f32).height(Length::Fixed(5.0)),
+            progress_bar(0.0..=100.0, m.cpu_percent as f32)
+                .girth(Length::Fixed(5.0))
+                .style(matte_progress_style),
         ]
         .spacing(6),
     )
@@ -327,7 +346,9 @@ fn render_monitor<'a>(state: &'a ShellState) -> Element<'a, ShellMessage> {
                     .size(12)
                     .color(MattePalette::TEXT),
             ],
-            progress_bar(0.0..=1.0, ram_pct).height(Length::Fixed(5.0)),
+            progress_bar(0.0..=1.0, ram_pct)
+                .girth(Length::Fixed(5.0))
+                .style(matte_progress_style),
         ]
         .spacing(6),
     )
@@ -369,7 +390,9 @@ fn render_monitor<'a>(state: &'a ShellState) -> Element<'a, ShellMessage> {
                     .size(12)
                     .color(MattePalette::TEXT),
             ],
-            progress_bar(0.0..=1.0, disk_pct).height(Length::Fixed(5.0)),
+            progress_bar(0.0..=1.0, disk_pct)
+                .girth(Length::Fixed(5.0))
+                .style(matte_progress_style),
         ]
         .spacing(6),
     )
@@ -388,26 +411,36 @@ fn render_monitor<'a>(state: &'a ShellState) -> Element<'a, ShellMessage> {
     .into()
 }
 
+/// All 5 Power Menu buttons share identical fixed height (54px), equal width, and single-line labels.
 fn render_power<'a>() -> Element<'a, ShellMessage> {
     let actions = [
         ("Lock", PowerAction::Lock),
         ("Sleep", PowerAction::Sleep),
         ("Log Out", PowerAction::Logout),
         ("Restart", PowerAction::Restart),
-        ("Shut Down", PowerAction::Shutdown),
+        ("Shutdown", PowerAction::Shutdown),
     ];
 
-    let mut grid = row![].spacing(6);
+    let mut grid = row![].spacing(6).align_y(Alignment::Center);
     for (label, act) in actions {
+        let cell = container(
+            text(label)
+                .size(12)
+                .color(MattePalette::TEXT)
+                .wrapping(text::Wrapping::None),
+        )
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .align_x(Horizontal::Center)
+        .align_y(Vertical::Center);
+
         grid = grid.push(
-            button(
-                container(text(label).size(12).color(MattePalette::TEXT))
-                    .center_x(Length::Fill)
-                    .padding([8, 4]),
-            )
-            .width(Length::Fill)
-            .style(tile_button_style(false))
-            .on_press(ShellMessage::TriggerPowerAction(act)),
+            button(cell)
+                .width(Length::Fill)
+                .height(Length::Fixed(52.0))
+                .padding(0)
+                .style(tile_button_style(false))
+                .on_press(ShellMessage::TriggerPowerAction(act)),
         );
     }
     grid.into()
@@ -441,8 +474,9 @@ fn view_search<'a>(state: &'a ShellState) -> Element<'a, ShellMessage> {
                     .size(12)
                     .color(MattePalette::MUTED),
             )
+            .width(Length::Fill)
             .padding([20, 8])
-            .center_x(Length::Fill),
+            .align_x(Horizontal::Center),
         );
     } else {
         for (idx, item) in items.iter().take(12).enumerate() {
@@ -471,12 +505,15 @@ fn view_search<'a>(state: &'a ShellState) -> Element<'a, ShellMessage> {
         }
     }
 
-    let input = text_input("Type \">\" for commands or math (e.g. 24 * 18)", &state.search_query)
-        .size(13)
-        .padding([11, 14])
-        .style(matte_input_style)
-        .on_input(ShellMessage::SearchQueryChanged)
-        .on_submit(ShellMessage::SearchExecute(state.search_selected_idx));
+    let input = text_input(
+        "Type \">\" for commands or math (e.g. 24 * 18)",
+        &state.search_query,
+    )
+    .size(13)
+    .padding([11, 14])
+    .style(matte_input_style)
+    .on_input(ShellMessage::SearchQueryChanged)
+    .on_submit(ShellMessage::SearchExecute(state.search_selected_idx));
 
     let search_bar = row![
         input,
@@ -488,6 +525,8 @@ fn view_search<'a>(state: &'a ShellState) -> Element<'a, ShellMessage> {
     .spacing(8)
     .align_y(Alignment::Center);
 
+    let w = state.anim.island_width.clamp(480.0, 560.0);
+
     container(
         column![
             tabs,
@@ -498,7 +537,7 @@ fn view_search<'a>(state: &'a ShellState) -> Element<'a, ShellMessage> {
         ]
         .spacing(10),
     )
-    .width(Length::Fixed(560.0))
+    .width(Length::Fixed(w))
     .padding(12)
     .style(|t| matte_surface_style(t, 20.0, true))
     .into()
@@ -526,4 +565,44 @@ fn format_mmss(total_secs: u64) -> String {
     let mins = total_secs / 60;
     let secs = total_secs % 60;
     format!("{mins:02}:{secs:02}")
+}
+
+/// Animated 5-bar sage waveform rendered in the Idle Dynamic Island when audio is playing.
+struct WaveformCanvas {
+    phase: f32,
+}
+
+impl canvas::Program<ShellMessage> for WaveformCanvas {
+    type State = ();
+
+    fn draw(
+        &self,
+        _state: &Self::State,
+        renderer: &Renderer,
+        _theme: &Theme,
+        bounds: Rectangle,
+        _cursor: mouse::Cursor,
+    ) -> Vec<Geometry> {
+        let mut frame = canvas::Frame::new(renderer, bounds.size());
+        let bar_w = 2.6;
+        let gap = 4.5;
+        let total_w = 5.0 * bar_w + 4.0 * gap;
+        let start_x = (bounds.width - total_w) * 0.5;
+        let mid_y = bounds.height * 0.5;
+        let max_heights = [14.0_f32, 18.0, 12.0, 16.0, 11.0];
+
+        for (i, max_h) in max_heights.iter().enumerate() {
+            let wave = 0.35 + 0.65 * (0.5 + 0.5 * (self.phase + i as f32 * 0.85).sin());
+            let h = (max_h * wave).max(4.0);
+            let x = start_x + i as f32 * (bar_w + gap);
+            let rect = Path::rounded_rectangle(
+                Point::new(x, mid_y - h * 0.5),
+                Size::new(bar_w, h),
+                2.0.into(),
+            );
+            frame.fill(&rect, MattePalette::ACCENT);
+        }
+
+        vec![frame.into_geometry()]
+    }
 }

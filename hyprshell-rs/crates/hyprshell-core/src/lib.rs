@@ -7,7 +7,7 @@ pub use config::ShellConfig;
 pub use ipc::{ArrowDir, IpcCommand, MediaCommand, socket_path};
 pub use math::evaluate_expression;
 pub use state::{
-    BluetoothDevice, BluetoothSubView, HubTab, IslandMode, LauncherEntry, LauncherKind,
+    AnimState, BluetoothDevice, BluetoothSubView, HubTab, IslandMode, LauncherEntry, LauncherKind,
     MprisPlayer, PlaybackState, PowerAction, PowerProfile, SearchTab, ShellMessage, ShellState,
     SystemMetrics, Wedge, WifiNetwork, WifiSubView, WorkspaceInfo,
 };

@@ -28,37 +28,43 @@ cd hyprshell-rs`,
   {
     id: 'install',
     step: '02',
-    title: 'Run the Automated Relative-Path Arch Installer',
+    title: 'Run the Interactive Arch Installer (Backup, Delete, or Merge Old Config)',
     explanation:
-      'Installs required Arch packages (Wayland, NetworkManager, PipeWire/WirePlumber, BlueZ, power-profiles-daemon, brightnessctl, grim, slurp, hyprlock, mako), compiles release binaries, installs to ~/.local/bin, copies configs, and registers the systemd user unit.',
+      'Installs Arch packages (including hyprpolkitagent & hypridle), compiles release binaries, symlinks to /usr/local/bin, and prompts you to either Backup & Replace your old ~/.config/hypr (auto-preserving monitor rules), Delete & Replace cleanly, or Keep/Merge.',
     code: `chmod +x scripts/install-arch.sh
-./scripts/install-arch.sh`,
+./scripts/install-arch.sh
+
+# Or run non-interactively:
+# ./scripts/install-arch.sh --mode=backup-replace --yes
+# ./scripts/install-arch.sh --mode=delete-replace --yes`,
   },
   {
     id: 'source',
     step: '03',
-    title: 'Include HyprShell in Your hyprland.conf (Relative Path)',
+    title: 'Optional: Manual Merge (Standard Hyprland or HyprLua)',
     explanation:
-      'Add one relative source line to ~/.config/hypr/hyprland.conf. HyprShell automatically imports ./keybindings.conf relative to its own folder.',
-    code: `# Inside ~/.config/hypr/hyprland.conf
-source = ./hyprshell/hyprshell.conf`,
+      'If you chose Backup & Replace or Delete & Replace, a complete standalone hyprland.conf (monitors, Wayland env vars, Polkit, D-Bus, input, window rules, hardware Fn keys) is already installed. Only add a source/require line if you chose Keep/Merge.',
+    code: `# Standard ~/.config/hypr/hyprland.conf (Merge mode only):
+source = ./hyprshell/hyprshell.conf
+
+# HyprLua ~/.config/hypr/hyprland.lua (Merge mode only):
+require("hyprshell.hyprshell")`,
   },
   {
     id: 'start',
     step: '04',
-    title: 'Start the Daemon & Reload Hyprland',
+    title: 'Reload Hyprland & Verify Service Status',
     explanation:
-      'Ensure ~/.local/bin is in your PATH, start the user service, and reload Hyprland so all shortcuts and the Super + Alt gesture trigger become active immediately.',
-    code: `export PATH="$HOME/.local/bin:$PATH"
-systemctl --user start hyprshell.service
+      'The installer automatically restarts hyprshell.service and reloads Hyprland when run inside Wayland. Use these commands if you installed from a TTY.',
+    code: `systemctl --user restart hyprshell.service
 hyprctl reload`,
   },
   {
     id: 'verify',
     step: '05',
-    title: 'Verify Multi-Browser Media, Workspaces & IPC',
+    title: 'Verify Radial Ring, Dynamic Island & Multi-Browser Media',
     explanation:
-      'Confirm that hyprshell-ctl reaches the daemon socket and that your browser (Firefox, Chromium, Brave, Zen) exposes MPRIS media sessions on the user D-Bus.',
+      'Confirm hyprshell-ctl reaches the daemon socket over $XDG_RUNTIME_DIR and check active browser MPRIS players on your session D-Bus.',
     code: `# Test sub-millisecond IPC control
 hyprshell-ctl toggle-ring
 hyprshell-ctl toggle-search

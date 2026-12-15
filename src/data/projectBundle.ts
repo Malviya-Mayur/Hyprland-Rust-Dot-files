@@ -12,7 +12,7 @@ export interface ProjectFile {
   name: string;
   group: 'Workspace Root' | 'Rust Crates' | 'Hyprland & Shell Configs' | 'Systemd & Scripts';
   crateName?: string;
-  language: 'rust' | 'toml' | 'conf' | 'bash' | 'systemd' | 'markdown';
+  language: 'rust' | 'toml' | 'conf' | 'lua' | 'bash' | 'systemd' | 'markdown';
   content: string;
   summary: string;
 }
@@ -43,13 +43,13 @@ const FILE_SUMMARIES: Record<string, string> = {
   'Cargo.toml': 'Root Cargo workspace declaring all 8 modular crates and release LTO profile.',
   'README.md': 'Quickstart overview, default shortcut reference, and Arch Linux installation guide.',
   'crates/hyprshell-theme/Cargo.toml': 'Manifest for shared Matte Dark palette and iced widget styling.',
-  'crates/hyprshell-theme/src/lib.rs': 'Matte Dark color tokens (#1A1B1E, #232428, #8FA895) and iced component styles.',
+  'crates/hyprshell-theme/src/lib.rs': 'Matte Dark palette (#1A1B1E, #232428, #8FA895), transparent Wayland surface style, and custom progress bars.',
   'crates/hyprshell-core/Cargo.toml': 'Manifest for shared state, IPC schema, XDG config, and math evaluator.',
   'crates/hyprshell-core/src/lib.rs': 'Public exports for core domain types across daemon, CLI, and UI crates.',
   'crates/hyprshell-core/src/config.rs': 'Portable XDG config loader resolving $XDG_CONFIG_HOME/hyprshell/config.toml.',
   'crates/hyprshell-core/src/ipc.rs': 'Unix socket JSON protocol ($XDG_RUNTIME_DIR/hyprshell.sock) between CLI and daemon.',
   'crates/hyprshell-core/src/math.rs': 'Zero-dependency recursive-descent calculator for Dynamic Island inline math.',
-  'crates/hyprshell-core/src/state.rs': 'Unified ShellState, ShellMessage, Wedge geometry, and multi-browser MPRIS models.',
+  'crates/hyprshell-core/src/state.rs': 'Unified ShellState, 60fps AnimState springs, ShellMessage, Wedge geometry, and MPRIS models.',
   'crates/hyprshell-services/Cargo.toml': 'Manifest for Tokio + zbus + sysinfo Linux backend services.',
   'crates/hyprshell-services/src/lib.rs': 'Service module registry isolating Linux daemons from UI widgets.',
   'crates/hyprshell-services/src/hyprland.rs': 'Direct Hyprland Unix IPC (.socket/.socket2) for 1–9 workspaces and cursor gesture polling.',
@@ -63,26 +63,30 @@ const FILE_SUMMARIES: Record<string, string> = {
   'crates/hyprshell-services/src/launcher.rs': 'Relative XDG .desktop entry scanner and built-in HyprShell command registry.',
   'crates/hyprshell-services/src/session.rs': 'systemd-logind power actions, hyprlock, mako/swaync DND toggle, and wl-copy.',
   'crates/hyprshell-ui-ring/Cargo.toml': 'Manifest for the 640x640 Radial Control Ring crate.',
-  'crates/hyprshell-ui-ring/src/lib.rs': 'GPU Canvas 6-wedge ring, outer value arc, concentric power sub-arc, and morphing Center Hub.',
+  'crates/hyprshell-ui-ring/src/lib.rs': 'GPU Canvas 6-wedge ring with vector icons, animated outer/power arcs, and morphing Center Hub.',
   'crates/hyprshell-ui-island/Cargo.toml': 'Manifest for the Bottom-Center Dynamic Island crate.',
-  'crates/hyprshell-ui-island/src/lib.rs': 'Idle clock/waveform pill, 4-tab Hub (Calendar, Multi-Browser Media, Monitor, Power), and Search.',
-  'crates/hyprshell-ui-workspaces/Cargo.toml': 'Manifest for the Right-Edge 1–9 Workspace Switcher crate.',
-  'crates/hyprshell-ui-workspaces/src/lib.rs': 'Compact vertical pill for workspaces 1–9 supporting click and hover + Super + scroll.',
+  'crates/hyprshell-ui-island/src/lib.rs': 'Animated waveform/clock pill, 4-tab Hub (Calendar, Media, Monitor, uniform Power), and Search.',
+  'crates/hyprshell-ui-workspaces/Cargo.toml': 'Manifest for the Right-Edge 5-dot Workspace Switcher crate.',
+  'crates/hyprshell-ui-workspaces/src/lib.rs': 'Compact animated 5-dot pill for workspaces 1–9 supporting click and hover + Super + scroll.',
   'crates/hyprshell-daemon/Cargo.toml': 'Manifest for the unified multi-surface iced_layershell daemon binary.',
-  'crates/hyprshell-daemon/src/main.rs': 'Multi-surface Wayland daemon coordinating surfaces, IPC socket, Hyprland events, and gestures.',
+  'crates/hyprshell-daemon/src/main.rs': 'Transparent multi-surface daemon with 60fps animation loop, dynamic Island resizing, IPC & gestures.',
   'crates/hyprshell-ctl/Cargo.toml': 'Manifest for the sub-millisecond CLI binary triggered by Hyprland keybinds.',
   'crates/hyprshell-ctl/src/main.rs': 'Thin CLI sending JSON commands over $XDG_RUNTIME_DIR/hyprshell.sock.',
-  'config/hypr/keybindings.conf': 'Simplified standalone user file for customizing default apps and every shortcut key.',
-  'config/hypr/hyprshell.conf': 'Matte zero-blur Hyprland rules with relative source = ./keybindings.conf and autostart.',
+  'config/hypr/hyprland.conf': 'Complete standalone Arch Hyprland config (monitors, Wayland env, Polkit, D-Bus, input, window rules).',
+  'config/hypr/monitors.conf': 'Portable monitor config imported relatively (auto-preserved from old config on backup).',
+  'config/hypr/keybindings.conf': 'Simplified user file for default apps, shortcuts, mouse move/resize, and hardware Fn keys.',
+  'config/hypr/hyprshell.conf': 'Matte zero-blur Hyprland rules, valid fade animation, and idempotent daemon autostart.',
+  'config/hypr/hyprshell.lua': 'Optional error-free HyprLua module for users keeping a Lua-based Hyprland setup.',
   'config/hyprshell/config.toml': 'Portable user TOML config for default apps, mouse gesture deadzone, and DND backend.',
   'systemd/hyprshell.service': 'Portable systemd user unit using %h specifier (zero hardcoded usernames).',
-  'scripts/install-arch.sh': 'Self-resolving relative Arch Linux installer for pacman deps, release build, and config setup.',
+  'scripts/install-arch.sh': 'Interactive Arch installer with Backup & Replace, Delete & Replace, and Keep/Merge migration modes.',
 };
 
 function detectLanguage(path: string): ProjectFile['language'] {
   if (path.endsWith('.rs')) return 'rust';
   if (path.endsWith('.toml')) return 'toml';
   if (path.endsWith('.conf')) return 'conf';
+  if (path.endsWith('.lua')) return 'lua';
   if (path.endsWith('.sh')) return 'bash';
   if (path.endsWith('.service')) return 'systemd';
   return 'markdown';
@@ -130,7 +134,7 @@ bindr = $mainMod, ALT_L,   exec, hyprshell-ctl ring-disarm
 bind  = ALT,      SUPER_L, exec, hyprshell-ctl ring-arm
 bindr = ALT,      SUPER_L, exec, hyprshell-ctl ring-disarm
 
-# --- Workspaces 1..9 (Global from Anywhere) ---------------------------------
+# --- Workspaces 1..9 (Global from Anywhere + Super Scroll) ------------------
 bind = $mainMod, 1, workspace, 1
 bind = $mainMod, 2, workspace, 2
 bind = $mainMod, 3, workspace, 3
@@ -152,20 +156,45 @@ bind = $mainMod SHIFT, 7, movetoworkspace, 7
 bind = $mainMod SHIFT, 8, movetoworkspace, 8
 bind = $mainMod SHIFT, 9, movetoworkspace, 9
 
-# --- Window Layout & Focus --------------------------------------------------
+# Global Super + Mouse Scroll workspace switching
+bind = $mainMod, mouse_down, workspace, e+1
+bind = $mainMod, mouse_up,   workspace, e-1
+
+# --- Window Focus, Swap, Layout & Mouse Move/Resize -------------------------
+bind = $mainMod, Left,  movefocus, l
+bind = $mainMod, Right, movefocus, r
+bind = $mainMod, Up,    movefocus, u
+bind = $mainMod, Down,  movefocus, d
+
+bind = $mainMod CTRL, Left,  swapwindow, l
+bind = $mainMod CTRL, Right, swapwindow, r
+bind = $mainMod CTRL, Up,    swapwindow, u
+bind = $mainMod CTRL, Down,  swapwindow, d
+
 bind = $mainMod, F, fullscreen, 1
 bind = $mainMod, V, togglefloating,
 bind = $mainMod, L, exec, hyprlock
 
+bindm = $mainMod, mouse:272, movewindow
+bindm = $mainMod, mouse:273, resizewindow
+
+# --- Hardware Volume & Brightness Keys (PipeWire / brightnessctl) -----------
+bindel = , XF86AudioRaiseVolume, exec, wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 5%+
+bindel = , XF86AudioLowerVolume, exec, wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-
+bindl  = , XF86AudioMute,        exec, wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle
+bindl  = , XF86AudioMicMute,     exec, wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle
+bindel = , XF86MonBrightnessUp,  exec, brightnessctl set 5%+
+bindel = , XF86MonBrightnessDown,exec, brightnessctl set 5%-
+
 # --- Media Controls (Multi-Browser MPRIS) -----------------------------------
-bindl = , XF86AudioPlay,  exec, hyprshell-ctl media play-pause
-bindl = , XF86AudioNext,  exec, hyprshell-ctl media next
-bindl = , XF86AudioPrev,  exec, hyprshell-ctl media prev
+bindl = , XF86AudioPlay,   exec, hyprshell-ctl media play-pause
+bindl = , XF86AudioNext,   exec, hyprshell-ctl media next
+bindl = , XF86AudioPrev,   exec, hyprshell-ctl media prev
 bind  = $mainMod SHIFT, M, exec, hyprshell-ctl media cycle-player
 
 # --- Screenshots (grim + slurp -> wl-copy) ----------------------------------
-bind = ,       Print, exec, sh -c 'grim -g "$(slurp)" - | wl-copy'
-bind = SHIFT,  Print, exec, sh -c 'grim - | wl-copy'
+bind = ,      Print, exec, sh -c 'grim -g "$(slurp)" - | wl-copy'
+bind = SHIFT, Print, exec, sh -c 'grim - | wl-copy'
 `;
 }
 

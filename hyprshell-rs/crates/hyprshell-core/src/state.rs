@@ -49,7 +49,6 @@ impl Wedge {
     }
 
     pub fn from_angle_deg(deg: f32) -> Self {
-        // 0 deg = 3 o'clock, increasing clockwise; top wedge (-120..-60) is Wi-Fi
         let norm = ((deg % 360.0) + 360.0) % 360.0;
         if norm >= 240.0 && norm < 300.0 {
             Wedge::Wifi
@@ -156,7 +155,6 @@ pub enum PlaybackState {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MprisPlayer {
     pub bus_name: String,
-    /// Normalized browser or app name (e.g. "Firefox", "Chromium", "Brave", "Spotify").
     pub source_label: String,
     pub title: String,
     pub artist: String,
@@ -249,11 +247,42 @@ impl Default for SystemMetrics {
     }
 }
 
+/// Smooth exponential-ease animation state (0% CPU when all targets have settled).
+#[derive(Debug, Clone)]
+pub struct AnimState {
+    pub ring_open_t: f32,
+    pub hub_diameter: f32,
+    pub displayed_volume: f32,
+    pub displayed_brightness: f32,
+    pub power_arc_t: f32,
+    pub island_width: f32,
+    pub wave_phase: f32,
+    pub ws_dot_heights: [f32; 9],
+}
+
+impl Default for AnimState {
+    fn default() -> Self {
+        let mut ws_dot_heights = [6.0; 9];
+        ws_dot_heights[0] = 14.0;
+        Self {
+            ring_open_t: 0.0,
+            hub_diameter: 110.0,
+            displayed_volume: 64.0,
+            displayed_brightness: 78.0,
+            power_arc_t: 0.0,
+            island_width: 112.0,
+            wave_phase: 0.0,
+            ws_dot_heights,
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct ShellState {
     pub config: ShellConfig,
+    pub anim: AnimState,
 
-    // Workspaces (1..=9)
+    // Workspaces (1..=9 tracked; strictly 5 compact dots rendered)
     pub active_workspace: i32,
     pub workspaces: Vec<WorkspaceInfo>,
     pub workspace_hovered: bool,
@@ -302,7 +331,7 @@ pub struct ShellState {
 impl ShellState {
     pub fn new(config: ShellConfig) -> Self {
         let now = Local::now();
-        let ws_count = config.workspaces.count.clamp(1, 9);
+        let ws_count = config.workspaces.count.clamp(5, 9);
         let workspaces = (1..=ws_count)
             .map(|id| WorkspaceInfo {
                 id,
@@ -313,6 +342,7 @@ impl ShellState {
 
         Self {
             config,
+            anim: AnimState::default(),
             active_workspace: 1,
             workspaces,
             workspace_hovered: false,
@@ -348,6 +378,97 @@ impl ShellState {
             cal_month: now.month(),
             metrics: SystemMetrics::default(),
             status_toast: None,
+        }
+    }
+
+    pub fn target_hub_diameter(&self) -> f32 {
+        match self.active_wedge {
+            None | Some(Wedge::Dnd) | Some(Wedge::Power) => 110.0,
+            Some(Wedge::Volume) | Some(Wedge::Brightness) => 164.0,
+            Some(Wedge::Wifi) | Some(Wedge::Bluetooth) => 184.0,
+        }
+    }
+
+    pub fn target_island_width(&self) -> f32 {
+        match self.island_mode {
+            IslandMode::Idle => 112.0,
+            IslandMode::Hub => 472.0,
+            IslandMode::Search => 560.0,
+        }
+    }
+
+    /// Returns true ONLY when an animation is in flight or browser audio waveform is playing.
+    pub fn needs_animation_frame(&self) -> bool {
+        let target_ring = if self.ring_open { 1.0 } else { 0.0 };
+        let target_vol = if self.muted { 0.0 } else { self.volume_pct as f32 };
+        let target_bright = self.brightness_pct as f32;
+        let target_power = if self.active_wedge == Some(Wedge::Power) {
+            1.0
+        } else {
+            0.0
+        };
+
+        let ws_moving = (0..9).any(|idx| {
+            let target = if (idx as i32 + 1) == self.active_workspace {
+                14.0
+            } else {
+                6.0
+            };
+            (self.anim.ws_dot_heights[idx] - target).abs() > 0.15
+        });
+
+        self.any_media_playing()
+            || ws_moving
+            || (self.anim.ring_open_t - target_ring).abs() > 0.005
+            || (self.anim.hub_diameter - self.target_hub_diameter()).abs() > 0.35
+            || (self.anim.displayed_volume - target_vol).abs() > 0.25
+            || (self.anim.displayed_brightness - target_bright).abs() > 0.25
+            || (self.anim.power_arc_t - target_power).abs() > 0.005
+            || (self.anim.island_width - self.target_island_width()).abs() > 0.5
+    }
+
+    /// Advances all active UI animations smoothly at ~60fps (cubic/exponential settle).
+    pub fn step_animations(&mut self, dt_secs: f32) {
+        let dt = dt_secs.clamp(0.004, 0.05);
+        let fast = 1.0 - (-18.0 * dt).exp();
+        let smooth = 1.0 - (-14.0 * dt).exp();
+
+        let target_ring = if self.ring_open { 1.0 } else { 0.0 };
+        self.anim.ring_open_t = lerp_snap(self.anim.ring_open_t, target_ring, fast, 0.005);
+
+        let target_hub = self.target_hub_diameter();
+        self.anim.hub_diameter = lerp_snap(self.anim.hub_diameter, target_hub, fast, 0.35);
+
+        let target_vol = if self.muted { 0.0 } else { self.volume_pct as f32 };
+        self.anim.displayed_volume =
+            lerp_snap(self.anim.displayed_volume, target_vol, fast, 0.25);
+
+        let target_bright = self.brightness_pct as f32;
+        self.anim.displayed_brightness =
+            lerp_snap(self.anim.displayed_brightness, target_bright, fast, 0.25);
+
+        let target_power = if self.active_wedge == Some(Wedge::Power) {
+            1.0
+        } else {
+            0.0
+        };
+        self.anim.power_arc_t = lerp_snap(self.anim.power_arc_t, target_power, fast, 0.005);
+
+        let target_island = self.target_island_width();
+        self.anim.island_width = lerp_snap(self.anim.island_width, target_island, smooth, 0.5);
+
+        for idx in 0..9 {
+            let target_h = if (idx as i32 + 1) == self.active_workspace {
+                14.0
+            } else {
+                6.0
+            };
+            self.anim.ws_dot_heights[idx] =
+                lerp_snap(self.anim.ws_dot_heights[idx], target_h, fast, 0.15);
+        }
+
+        if self.any_media_playing() {
+            self.anim.wave_phase = (self.anim.wave_phase + dt * 6.5) % std::f32::consts::TAU;
         }
     }
 
@@ -398,7 +519,10 @@ impl ShellState {
                         id: "calc-result".into(),
                         kind: LauncherKind::Calculator,
                         name: format!("= {calc}"),
-                        description: format!("Copy result for \"{}\"", raw.trim_start_matches('=').trim()),
+                        description: format!(
+                            "Copy result for \"{}\"",
+                            raw.trim_start_matches('=').trim()
+                        ),
                         exec: calc,
                         shortcut_hint: "Enter Copy".into(),
                     },
@@ -407,6 +531,15 @@ impl ShellState {
         }
 
         results
+    }
+}
+
+fn lerp_snap(current: f32, target: f32, factor: f32, epsilon: f32) -> f32 {
+    let next = current + (target - current) * factor;
+    if (next - target).abs() <= epsilon {
+        target
+    } else {
+        next
     }
 }
 
@@ -476,7 +609,8 @@ pub enum ShellMessage {
     SearchExecute(usize),
     LauncherIndexed(Vec<LauncherEntry>),
 
-    // Periodic & Toast
+    // Animation, Periodic & Toast
+    AnimationTick,
     ClockTick,
     ClearToast,
 }

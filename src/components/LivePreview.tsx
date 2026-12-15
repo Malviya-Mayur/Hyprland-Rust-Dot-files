@@ -1983,7 +1983,7 @@ export default function LivePreview({
                         ['Sleep', Moon, 'logind Suspend triggered'],
                         ['Log Out', LogOut, 'Hyprland dispatch exit'],
                         ['Restart', RotateCw, 'logind Reboot triggered'],
-                        ['Shut Down', Power, 'logind PowerOff triggered'],
+                        ['Shutdown', Power, 'logind PowerOff triggered'],
                       ] as const
                     ).map(([label, Icon, msg]) => (
                       <button
