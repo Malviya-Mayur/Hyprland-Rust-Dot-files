@@ -48,6 +48,10 @@ hl.animation("layers", true, 2, "matteOut", "fade")
 -- Layer rules (Zero blur, smooth fade)
 hl.layerrule("noblur", "hyprshell")
 hl.layerrule("animation fade", "hyprshell")
+hl.layerrule("noanim", "^hyprshell-ring$")
+hl.layerrule("noblur", "^hyprshell-ring$")
+hl.layerrule("animation slide bottom", "^hyprshell-island$")
+hl.layerrule("noblur", "^hyprshell-island$")
 
 -- Core shortcuts
 hl.bind(mainMod, "Return", "exec", terminal)
@@ -57,6 +61,7 @@ hl.bind(mainMod, "Q", "killactive", "")
 
 -- Solo Super tap -> App Launcher
 hl.bindr(mainMod, "SUPER_L", "exec", "hyprshell-ctl toggle-search")
+hl.bindr(mainMod, "SUPER_R", "exec", "hyprshell-ctl toggle-search")
 
 -- Radial Control Ring (Super + Alt + Arrows OR Mouse Movement)
 hl.bind(mainMod .. " ALT", "Up", "exec", "hyprshell-ctl ring-arrow up")

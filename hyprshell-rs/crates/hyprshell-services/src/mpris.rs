@@ -8,7 +8,7 @@ use zbus::{Connection, proxy};
     interface = "org.mpris.MediaPlayer2.Player",
     default_path = "/org/mpris/MediaPlayer2"
 )]
-trait MprisPlayerProxy {
+trait MprisMediaPlayer {
     fn play_pause(&self) -> zbus::Result<()>;
     fn next(&self) -> zbus::Result<()>;
     fn previous(&self) -> zbus::Result<()>;
@@ -81,7 +81,7 @@ pub async fn list_players(conn: &Connection) -> Result<Vec<MprisPlayer>> {
             continue;
         }
 
-        let Ok(proxy) = MprisPlayerProxy::builder(conn)
+        let Ok(proxy) = MprisMediaPlayerProxy::builder(conn)
             .destination(bus_str.to_string())?
             .build()
             .await
@@ -140,7 +140,7 @@ pub async fn list_players(conn: &Connection) -> Result<Vec<MprisPlayer>> {
 }
 
 pub async fn control_player(conn: &Connection, bus_name: &str, action: MediaCommand) -> Result<()> {
-    let proxy = MprisPlayerProxy::builder(conn)
+    let proxy = MprisMediaPlayerProxy::builder(conn)
         .destination(bus_name.to_string())?
         .build()
         .await?;

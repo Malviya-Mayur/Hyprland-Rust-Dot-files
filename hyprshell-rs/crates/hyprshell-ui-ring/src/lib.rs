@@ -9,14 +9,17 @@ use iced::mouse;
 use iced::widget::canvas::{self, Canvas, Geometry, Path, Stroke, Text as CanvasText};
 use iced::widget::{button, column, container, row, scrollable, stack, text, text_input};
 use iced::{Alignment, Color, Element, Length, Point, Rectangle, Renderer, Theme};
-use std::f32::consts::PI;
+use iced::widget::canvas::path::Arc;
+use iced::Radians;
 
-const RING_SIZE: f32 = 640.0;
 const INNER_RADIUS: f32 = 75.0;
 const OUTER_RADIUS: f32 = 210.0;
 const VALUE_ARC_RADIUS: f32 = 217.0;
 const SUBARC_INNER: f32 = 224.0;
 const SUBARC_OUTER: f32 = 292.0;
+
+/// Stable widget ID focused automatically when opening the Wi-Fi passphrase prompt.
+pub const WIFI_PASS_INPUT_ID: &str = "hyprshell_wifi_pass_input";
 
 /// Renders the fullscreen transparent 30% matte scrim + 640×640 GPU vector Radial Control Ring
 /// + smoothly morphing circular Center Hub (strictly fixed to animated hub diameter so it NEVER covers the wedges).
@@ -37,7 +40,18 @@ pub fn view<'a>(state: &'a ShellState) -> Element<'a, ShellMessage> {
 
     let scrim_alpha = 0.32 * alpha;
 
-    container(stack![canvas_layer, center_hub_layer])
+    let feedback = container(
+        text(state.status_toast.as_deref().unwrap_or(""))
+            .size(14)
+            .color(MattePalette::TEXT),
+    )
+    .width(Length::Fill)
+    .height(Length::Fill)
+    .align_x(Horizontal::Center)
+    .align_y(Vertical::Bottom)
+    .padding(32);
+
+    container(stack![canvas_layer, center_hub_layer, feedback])
         .width(Length::Fill)
         .height(Length::Fill)
         .style(move |_| container::Style {
@@ -73,15 +87,29 @@ fn render_hub<'a>(state: &'a ShellState) -> Element<'a, ShellMessage> {
 
     match state.active_wedge {
         None => {
+            let value = match state.focused_wedge {
+                Wedge::Volume if state.muted => "Muted".into(),
+                Wedge::Volume => format!("{}%", state.volume_pct),
+                Wedge::Brightness => format!("{}%", state.brightness_pct),
+                Wedge::Power => state.selected_power_profile().short_label().into(),
+                Wedge::Dnd => if state.dnd_enabled { "On" } else { "Off" }.into(),
+                Wedge::Wifi => "Networks".into(),
+                Wedge::Bluetooth => "Devices".into(),
+            };
             let content = column![
                 text(state.focused_wedge.short_label())
                     .size(12)
-                    .color(MattePalette::ACCENT),
-                text("Enter / Click")
-                    .size(11)
                     .color(MattePalette::MUTED),
+                text(value).size(17).color(MattePalette::TEXT),
+                text(if state.focused_wedge == Wedge::Dnd {
+                    "↵ Toggle"
+                } else {
+                    "↵ Open"
+                })
+                .size(11)
+                .color(MattePalette::ACCENT),
             ]
-            .spacing(4)
+            .spacing(3)
             .align_x(Alignment::Center);
 
             hub_circle(content, d, false)
@@ -110,10 +138,10 @@ fn render_hub<'a>(state: &'a ShellState) -> Element<'a, ShellMessage> {
         }
         Some(Wedge::Power) => {
             let content = column![
-                text(state.power_profile.short_label())
+                text(state.selected_power_profile().short_label())
                     .size(12)
                     .color(MattePalette::ACCENT),
-                text(state.power_profile.tdp_hint())
+                text("↵ Apply · Esc Back")
                     .size(11)
                     .color(MattePalette::MUTED),
             ]
@@ -287,6 +315,7 @@ fn render_wifi_hub<'a>(state: &'a ShellState) -> Element<'a, ShellMessage> {
                 .clone()
                 .unwrap_or_else(|| "Network".into());
             let input = text_input("Passphrase", &state.wifi_password_input)
+                .id(WIFI_PASS_INPUT_ID)
                 .secure(!state.wifi_show_password)
                 .size(11)
                 .padding([5, 10])
@@ -406,19 +435,24 @@ impl<'a> canvas::Program<ShellMessage> for RingCanvas<'a> {
         let dist = (dx * dx + dy * dy).sqrt();
         let angle_deg = dy.atan2(dx).to_degrees();
         let norm = ((angle_deg % 360.0) + 360.0) % 360.0;
-        let hub_r = self.state.anim.hub_diameter * 0.5;
+        let scale = 0.18 + 0.82 * self.state.anim.ring_open_t.clamp(0.0, 1.0);
+        let in_wedge = dist > (INNER_RADIUS * scale).max(self.state.anim.hub_diameter * 0.5)
+            && dist <= OUTER_RADIUS * scale;
 
         match event {
             canvas::Event::Mouse(mouse::Event::CursorMoved { .. }) => {
-                if dist > hub_r && dist <= OUTER_RADIUS {
-                    *hovered = Some(Wedge::from_angle_deg(norm));
-                } else {
-                    *hovered = None;
+                let wedge = in_wedge.then(|| Wedge::from_angle_deg(norm));
+                if *hovered == wedge {
+                    return None;
                 }
-                None
+                *hovered = wedge;
+                if let Some(w) = wedge.filter(|_| self.state.active_wedge.is_none()) {
+                    return Some(canvas::Action::publish(ShellMessage::FocusWedge(w)));
+                }
+                Some(canvas::Action::request_redraw())
             }
             canvas::Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)) => {
-                if dist > hub_r && dist <= OUTER_RADIUS {
+                if in_wedge {
                     return Some(canvas::Action::publish(ShellMessage::SelectWedge(
                         Wedge::from_angle_deg(norm),
                     )));
@@ -434,18 +468,13 @@ impl<'a> canvas::Program<ShellMessage> for RingCanvas<'a> {
                     } else {
                         PowerProfile::PowerSaver
                     };
-                    return Some(canvas::Action::publish(ShellMessage::SetPowerProfile(
+                    return Some(canvas::Action::publish(ShellMessage::ConfirmPowerProfile(
                         profile,
                     )));
                 }
                 // Clicking outside the ring on the scrim dismisses it cleanly.
-                let max_hit_r = if self.state.active_wedge == Some(Wedge::Power) {
-                    SUBARC_OUTER + 12.0
-                } else {
-                    OUTER_RADIUS + 24.0
-                };
-                if dist > max_hit_r {
-                    return Some(canvas::Action::publish(ShellMessage::DismissOverlays));
+                if dist > OUTER_RADIUS * scale + 6.0 {
+                    return Some(canvas::Action::publish(ShellMessage::ToggleRing));
                 }
                 None
             }
@@ -464,8 +493,7 @@ impl<'a> canvas::Program<ShellMessage> for RingCanvas<'a> {
         let mut frame = canvas::Frame::new(renderer, bounds.size());
         let center = Point::new(bounds.width / 2.0, bounds.height / 2.0);
         let t = self.state.anim.ring_open_t.clamp(0.0, 1.0);
-        let scale = 0.88 + 0.12 * t;
-        let _ = RING_SIZE;
+        let scale = 0.18 + 0.82 * t;
 
         let r_in = INNER_RADIUS * scale;
         let r_out = OUTER_RADIUS * scale;
@@ -480,13 +508,34 @@ impl<'a> canvas::Program<ShellMessage> for RingCanvas<'a> {
             (Wedge::Dnd, 181.0, 239.0),
         ];
 
+        // Subtle precision outer alignment ring
+        frame.stroke(
+            &Path::circle(center, r_out + 4.0),
+            Stroke::default()
+                .with_color(with_alpha(MattePalette::ACCENT, 0.14 * t))
+                .with_width(1.0),
+        );
+
         for (wedge, start_deg, end_deg) in wedge_angles {
             let active = self.state.active_wedge == Some(wedge)
                 || (wedge == Wedge::Dnd && self.state.dnd_enabled);
             let focused = self.state.active_wedge.is_none() && self.state.focused_wedge == wedge;
             let is_hovered = *hovered == Some(wedge);
 
-            let path = annular_sector(center, r_in, r_out, start_deg, end_deg);
+            let mid_rad = ((start_deg + end_deg) / 2.0).to_radians();
+            let lift = if active {
+                4.5
+            } else if is_hovered || focused {
+                2.5
+            } else {
+                0.0
+            } * t;
+            let wedge_center = Point::new(
+                center.x + lift * mid_rad.cos(),
+                center.y + lift * mid_rad.sin(),
+            );
+
+            let path = annular_sector(wedge_center, r_in, r_out, start_deg, end_deg);
             let fill = with_alpha(
                 if active || focused || is_hovered {
                     MattePalette::RAISED
@@ -498,6 +547,11 @@ impl<'a> canvas::Program<ShellMessage> for RingCanvas<'a> {
             let stroke_color = with_alpha(
                 if active || focused {
                     MattePalette::ACCENT
+                } else if is_hovered {
+                    Color {
+                        a: 0.6,
+                        ..MattePalette::ACCENT
+                    }
                 } else {
                     MattePalette::BORDER
                 },
@@ -509,19 +563,29 @@ impl<'a> canvas::Program<ShellMessage> for RingCanvas<'a> {
                 &path,
                 Stroke::default()
                     .with_color(stroke_color)
-                    .with_width(if active || focused { 1.8 } else { 1.2 }),
+                    .with_width(if active || focused { 1.9 } else if is_hovered { 1.4 } else { 1.2 }),
             );
 
+            if active || focused {
+                frame.stroke(
+                    &arc_stroke(wedge_center, r_out - 4.0, start_deg + 7.0, end_deg - 7.0),
+                    Stroke::default()
+                        .with_width(3.0)
+                        .with_color(with_alpha(MattePalette::ACCENT, t)),
+                );
+            }
+
             // Crisp vector icon + label centered along wedge bisector
-            let mid_rad = ((start_deg + end_deg) / 2.0).to_radians();
             let mid_r = (r_in + r_out) / 2.0;
             let anchor = Point::new(
-                center.x + mid_r * mid_rad.cos(),
-                center.y + mid_r * mid_rad.sin(),
+                wedge_center.x + mid_r * mid_rad.cos(),
+                wedge_center.y + mid_r * mid_rad.sin(),
             );
             let icon_color = with_alpha(
                 if active || focused {
                     MattePalette::ACCENT
+                } else if is_hovered {
+                    MattePalette::TEXT
                 } else {
                     MattePalette::MUTED
                 },
@@ -534,18 +598,25 @@ impl<'a> canvas::Program<ShellMessage> for RingCanvas<'a> {
                 icon_color,
             );
 
+            let key_radius = r_out - 18.0;
+            frame.fill_text(CanvasText {
+                content: (wedge.index() + 1).to_string(),
+                position: Point::new(
+                    wedge_center.x + key_radius * mid_rad.cos(),
+                    wedge_center.y + key_radius * mid_rad.sin(),
+                ),
+                font: iced::Font::MONOSPACE,
+                size: 10.0.into(),
+                color: with_alpha(MattePalette::MUTED, t),
+                align_x: Horizontal::Center.into(),
+                align_y: Vertical::Center,
+                ..CanvasText::default()
+            });
             frame.fill_text(CanvasText {
                 content: wedge.label().to_string(),
                 position: Point::new(anchor.x, anchor.y + 13.0),
-                color: with_alpha(
-                    if active || focused {
-                        MattePalette::TEXT
-                    } else {
-                        MattePalette::MUTED
-                    },
-                    t,
-                ),
-                size: 11.5.into(),
+                color: with_alpha(MattePalette::TEXT, t),
+                size: 13.0.into(),
                 align_x: Horizontal::Center.into(),
                 align_y: Vertical::Center,
                 ..CanvasText::default()
@@ -591,7 +662,7 @@ impl<'a> canvas::Program<ShellMessage> for RingCanvas<'a> {
                 (PowerProfile::PowerSaver, 161.0, 179.0),
             ];
             for (prof, s_deg, e_deg) in segments {
-                let is_active = self.state.power_profile == prof;
+                let is_active = self.state.selected_power_profile() == prof;
                 let p = annular_sector(center, s_in, s_out, s_deg, e_deg);
                 frame.fill(
                     &p,
@@ -733,41 +804,52 @@ fn with_alpha(c: Color, alpha: f32) -> Color {
     }
 }
 
+fn circular_arc_to(
+    builder: &mut canvas::path::Builder,
+    center: Point,
+    radius: f32,
+    start: f32,
+    end: f32,
+) {
+    let start = start.to_radians();
+    let end = end.to_radians();
+    let k = 4.0 / 3.0 * ((end - start) / 4.0).tan();
+    builder.bezier_curve_to(
+        Point::new(
+            center.x + radius * (start.cos() - k * start.sin()),
+            center.y + radius * (start.sin() + k * start.cos()),
+        ),
+        Point::new(
+            center.x + radius * (end.cos() + k * end.sin()),
+            center.y + radius * (end.sin() - k * end.cos()),
+        ),
+        Point::new(center.x + radius * end.cos(), center.y + radius * end.sin()),
+    );
+}
+
 fn annular_sector(center: Point, r_in: f32, r_out: f32, start_deg: f32, end_deg: f32) -> Path {
-    Path::new(|b| {
-        let steps = 28;
-        for i in 0..=steps {
-            let t = i as f32 / steps as f32;
-            let a = (start_deg + (end_deg - start_deg) * t) * PI / 180.0;
-            let pt = Point::new(center.x + r_out * a.cos(), center.y + r_out * a.sin());
-            if i == 0 {
-                b.move_to(pt);
-            } else {
-                b.line_to(pt);
-            }
-        }
-        for i in (0..=steps).rev() {
-            let t = i as f32 / steps as f32;
-            let a = (start_deg + (end_deg - start_deg) * t) * PI / 180.0;
-            let pt = Point::new(center.x + r_in * a.cos(), center.y + r_in * a.sin());
-            b.line_to(pt);
-        }
-        b.close();
+    Path::new(|builder| {
+        builder.move_to(Point::new(
+            center.x + r_out * start_deg.to_radians().cos(),
+            center.y + r_out * start_deg.to_radians().sin(),
+        ));
+        circular_arc_to(builder, center, r_out, start_deg, end_deg);
+        builder.line_to(Point::new(
+            center.x + r_in * end_deg.to_radians().cos(),
+            center.y + r_in * end_deg.to_radians().sin(),
+        ));
+        circular_arc_to(builder, center, r_in, end_deg, start_deg);
+        builder.close();
     })
 }
 
-fn arc_stroke(center: Point, r: f32, start_deg: f32, end_deg: f32) -> Path {
-    Path::new(|b| {
-        let steps = 24;
-        for i in 0..=steps {
-            let t = i as f32 / steps as f32;
-            let a = (start_deg + (end_deg - start_deg) * t) * PI / 180.0;
-            let pt = Point::new(center.x + r * a.cos(), center.y + r * a.sin());
-            if i == 0 {
-                b.move_to(pt);
-            } else {
-                b.line_to(pt);
-            }
-        }
+fn arc_stroke(center: Point, radius: f32, start_deg: f32, end_deg: f32) -> Path {
+    Path::new(|builder| {
+        builder.arc(Arc {
+            center,
+            radius,
+            start_angle: Radians(start_deg.to_radians()),
+            end_angle: Radians(end_deg.to_radians()),
+        });
     })
 }

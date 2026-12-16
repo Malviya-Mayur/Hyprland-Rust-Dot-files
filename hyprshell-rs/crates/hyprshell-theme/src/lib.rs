@@ -145,6 +145,26 @@ pub fn tile_button_style(selected: bool) -> impl Fn(&Theme, button::Status) -> b
     }
 }
 
+pub fn launcher_row_style(selected: bool) -> impl Fn(&Theme, button::Status) -> button::Style {
+    move |_, status| {
+        let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
+        button::Style {
+            background: (selected || hovered).then_some(Background::Color(MattePalette::RAISED)),
+            text_color: MattePalette::TEXT,
+            border: Border {
+                color: if selected {
+                    MattePalette::ACCENT
+                } else {
+                    Color::TRANSPARENT
+                },
+                radius: 8.0.into(),
+                width: 1.0,
+            },
+            ..Default::default()
+        }
+    }
+}
+
 pub fn matte_progress_style(_theme: &Theme) -> progress_bar::Style {
     progress_bar::Style {
         background: Background::Color(MattePalette::RAISED),
@@ -180,7 +200,7 @@ pub fn matte_input_style(_theme: &Theme, status: text_input::Status) -> text_inp
 pub fn matte_scrollable_style(theme: &Theme, status: scrollable::Status) -> scrollable::Style {
     let mut style = scrollable::default(theme, status);
     style.vertical_rail.background = None;
-    style.vertical_rail.scroller.color = MattePalette::BORDER;
+    style.vertical_rail.scroller.background = Background::Color(MattePalette::BORDER);
     style.vertical_rail.scroller.border.radius = 9999.0.into();
     style
 }

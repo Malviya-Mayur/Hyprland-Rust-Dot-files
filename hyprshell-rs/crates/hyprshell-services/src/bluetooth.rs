@@ -16,7 +16,7 @@ trait BluezObjectManager {
 }
 
 #[proxy(interface = "org.bluez.Device1", default_service = "org.bluez")]
-trait BluezDeviceProxy {
+trait BluezDevice {
     fn connect(&self) -> zbus::Result<()>;
     fn disconnect(&self) -> zbus::Result<()>;
 }
@@ -26,7 +26,7 @@ trait BluezDeviceProxy {
     default_service = "org.bluez",
     default_path = "/org/bluez/hci0"
 )]
-trait BluezAdapterProxy {
+trait BluezAdapter {
     fn remove_device(&self, device: &zbus::zvariant::ObjectPath<'_>) -> zbus::Result<()>;
 }
 

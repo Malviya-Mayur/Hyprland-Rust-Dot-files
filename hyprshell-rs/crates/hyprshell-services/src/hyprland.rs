@@ -1,9 +1,12 @@
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 use serde::Deserialize;
 use std::path::PathBuf;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::UnixStream;
 use tokio::sync::mpsc;
+
+pub const RING_NAMESPACE: &str = "hyprshell-ring";
+pub const ISLAND_NAMESPACE: &str = "hyprshell-island";
 
 /// Resolves Hyprland's IPC socket paths purely from runtime environment variables.
 fn hypr_socket_path(socket_name: &str) -> Result<PathBuf> {
@@ -25,20 +28,115 @@ pub async fn send_command(cmd: &str) -> Result<String> {
     Ok(response)
 }
 
+/// New Hyprland releases accept Lua dispatchers. Retry only the explicit syntax
+/// rejection, so a command that already ran is never executed twice.
+async fn dispatch(legacy: &str, lua: &str) -> Result<()> {
+    let mut response = send_command(legacy).await?;
+    if response.contains("dispatch in lua") {
+        response = send_command(&format!("dispatch {lua}")).await?;
+    }
+    if response.trim() != "ok" {
+        bail!("Hyprland rejected dispatcher: {}", response.trim());
+    }
+    Ok(())
+}
+
+/// Use a Lua long string with a delimiter absent from the command itself.
+fn lua_string(value: &str) -> String {
+    let mut equals = String::new();
+    while value.contains(&format!("]{equals}]")) {
+        equals.push('=');
+    }
+    // Lua discards the first newline after a long-string opener.
+    format!("[{equals}[\n{value}]{equals}]")
+}
+
 pub async fn dispatch_workspace(id: i32) -> Result<()> {
     let clamped = id.clamp(1, 9);
-    let _ = send_command(&format!("dispatch workspace {clamped}")).await?;
-    Ok(())
+    dispatch(
+        &format!("dispatch workspace {clamped}"),
+        &format!("hl.dsp.focus({{workspace=\"{clamped}\"}})"),
+    )
+    .await
 }
 
 pub async fn dispatch_exec(command: &str) -> Result<()> {
-    let _ = send_command(&format!("dispatch exec {command}")).await?;
-    Ok(())
+    dispatch(
+        &format!("dispatch exec {command}"),
+        &format!("hl.dsp.exec_cmd({})", lua_string(command)),
+    )
+    .await
 }
 
 pub async fn dispatch_exit() -> Result<()> {
-    let _ = send_command("dispatch exit").await?;
-    Ok(())
+    dispatch("dispatch exit", "hl.dsp.exit()").await
+}
+
+pub async fn active_window_address() -> Result<Option<String>> {
+    let json = send_command("j/activewindow").await?;
+    let window: serde_json::Value = serde_json::from_str(&json)?;
+    Ok(window
+        .get("address")
+        .and_then(|value| value.as_str())
+        .filter(|address| !address.is_empty() && *address != "0x0")
+        .map(str::to_owned))
+}
+
+pub async fn restore_window_focus(address: &str) -> Result<()> {
+    let json = send_command("j/clients").await?;
+    let windows: Vec<serde_json::Value> = serde_json::from_str(&json)?;
+    if !windows
+        .iter()
+        .any(|window| window.get("address").and_then(|value| value.as_str()) == Some(address))
+    {
+        return Ok(());
+    }
+    let selector = format!("address:{address}");
+    dispatch(
+        &format!("dispatch focuswindow {selector}"),
+        &format!("hl.dsp.focus({{window={}}})", lua_string(&selector)),
+    )
+    .await
+}
+
+/// Use the mapped ring's logical bounds so this also works with scaled and
+/// offset monitors. Warping happens after the layer surface has opened.
+pub async fn center_ring_cursor() -> Result<()> {
+    #[derive(Deserialize)]
+    struct Layer {
+        namespace: String,
+        pid: u32,
+        x: f64,
+        y: f64,
+        w: f64,
+        h: f64,
+    }
+
+    #[derive(Deserialize)]
+    struct Output {
+        levels: std::collections::HashMap<String, Vec<Layer>>,
+    }
+
+    // The UI's Opened event can precede the compositor's first layer commit.
+    for _ in 0..20 {
+        let json = send_command("j/layers").await?;
+        let outputs: std::collections::HashMap<String, Output> = serde_json::from_str(&json)?;
+        let ring = outputs
+            .into_values()
+            .flat_map(|output| output.levels.into_values().flatten())
+            .find(|layer| layer.namespace == RING_NAMESPACE && layer.pid == std::process::id());
+        if let Some(ring) = ring {
+            let x = (ring.x + ring.w / 2.0).round() as i32;
+            let y = (ring.y + ring.h / 2.0).round() as i32;
+            return dispatch(
+                &format!("dispatch movecursor {x} {y}"),
+                &format!("hl.dsp.cursor.move({{x={x},y={y}}})"),
+            )
+            .await;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(16)).await;
+    }
+    bail!("Ring surface was not mapped in time")
 }
 
 #[derive(Debug, Deserialize)]

@@ -255,7 +255,6 @@ pub struct AnimState {
     pub displayed_volume: f32,
     pub displayed_brightness: f32,
     pub power_arc_t: f32,
-    pub island_width: f32,
     pub wave_phase: f32,
     pub ws_dot_heights: [f32; 9],
 }
@@ -270,7 +269,6 @@ impl Default for AnimState {
             displayed_volume: 64.0,
             displayed_brightness: 78.0,
             power_arc_t: 0.0,
-            island_width: 112.0,
             wave_phase: 0.0,
             ws_dot_heights,
         }
@@ -307,6 +305,7 @@ pub struct ShellState {
     pub muted: bool,
     pub brightness_pct: u8,
     pub power_profile: PowerProfile,
+    pub power_profile_preview: Option<PowerProfile>,
     pub dnd_enabled: bool,
 
     // Dynamic Island
@@ -365,6 +364,7 @@ impl ShellState {
             muted: false,
             brightness_pct: 78,
             power_profile: PowerProfile::Balanced,
+            power_profile_preview: None,
             dnd_enabled: false,
             island_mode: IslandMode::Idle,
             hub_tab: HubTab::Calendar,
@@ -381,19 +381,15 @@ impl ShellState {
         }
     }
 
+    pub fn selected_power_profile(&self) -> PowerProfile {
+        self.power_profile_preview.unwrap_or(self.power_profile)
+    }
+
     pub fn target_hub_diameter(&self) -> f32 {
         match self.active_wedge {
             None | Some(Wedge::Dnd) | Some(Wedge::Power) => 110.0,
             Some(Wedge::Volume) | Some(Wedge::Brightness) => 164.0,
             Some(Wedge::Wifi) | Some(Wedge::Bluetooth) => 184.0,
-        }
-    }
-
-    pub fn target_island_width(&self) -> f32 {
-        match self.island_mode {
-            IslandMode::Idle => 112.0,
-            IslandMode::Hub => 472.0,
-            IslandMode::Search => 560.0,
         }
     }
 
@@ -417,21 +413,19 @@ impl ShellState {
             (self.anim.ws_dot_heights[idx] - target).abs() > 0.15
         });
 
-        self.any_media_playing()
+        (self.island_mode == IslandMode::Idle && self.any_media_playing())
             || ws_moving
             || (self.anim.ring_open_t - target_ring).abs() > 0.005
             || (self.anim.hub_diameter - self.target_hub_diameter()).abs() > 0.35
             || (self.anim.displayed_volume - target_vol).abs() > 0.25
             || (self.anim.displayed_brightness - target_bright).abs() > 0.25
             || (self.anim.power_arc_t - target_power).abs() > 0.005
-            || (self.anim.island_width - self.target_island_width()).abs() > 0.5
     }
 
     /// Advances all active UI animations smoothly at ~60fps (cubic/exponential settle).
     pub fn step_animations(&mut self, dt_secs: f32) {
         let dt = dt_secs.clamp(0.004, 0.05);
         let fast = 1.0 - (-18.0 * dt).exp();
-        let smooth = 1.0 - (-14.0 * dt).exp();
 
         let target_ring = if self.ring_open { 1.0 } else { 0.0 };
         self.anim.ring_open_t = lerp_snap(self.anim.ring_open_t, target_ring, fast, 0.005);
@@ -453,9 +447,6 @@ impl ShellState {
             0.0
         };
         self.anim.power_arc_t = lerp_snap(self.anim.power_arc_t, target_power, fast, 0.005);
-
-        let target_island = self.target_island_width();
-        self.anim.island_width = lerp_snap(self.anim.island_width, target_island, smooth, 0.5);
 
         for idx in 0..9 {
             let target_h = if (idx as i32 + 1) == self.active_workspace {
@@ -570,6 +561,8 @@ pub enum ShellMessage {
     SetBrightness(u8),
     BrightnessSynced(u8),
     SetPowerProfile(PowerProfile),
+    ConfirmPowerProfile(PowerProfile),
+    PreviewPowerProfile(PowerProfile),
     PowerProfileSynced(PowerProfile),
     ToggleDnd,
 
@@ -606,6 +599,9 @@ pub enum ShellMessage {
     SearchQueryChanged(String),
     SearchPrefixCommand,
     SearchMoveSelection(i8),
+    SearchScroll(f32),
+    SearchScrollPosition(f32),
+    SearchScrollDrag(bool),
     SearchExecute(usize),
     LauncherIndexed(Vec<LauncherEntry>),
 

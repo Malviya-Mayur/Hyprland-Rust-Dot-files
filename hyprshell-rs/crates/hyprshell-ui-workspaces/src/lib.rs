@@ -90,6 +90,6 @@ pub fn view<'a>(state: &'a ShellState) -> Element<'a, ShellMessage> {
         .height(Length::Fill)
         .align_x(Horizontal::Right)
         .align_y(Vertical::Center)
-        .padding([0, 8, 0, 0])
+        .padding(iced::padding::right(8))
         .into()
 }

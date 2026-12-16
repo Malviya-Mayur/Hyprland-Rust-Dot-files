@@ -16,6 +16,8 @@ hyprshell-ui-island = { path = "../hyprshell-ui-island" }
 hyprshell-ui-workspaces = { path = "../hyprshell-ui-workspaces" }
 iced.workspace = true
 iced_layershell.workspace = true
+winit-core.workspace = true
+winit-common.workspace = true
 tokio.workspace = true
 zbus.workspace = true
 serde_json.workspace = true

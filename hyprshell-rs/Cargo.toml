@@ -18,8 +18,14 @@ license = "MIT"
 authors = ["HyprShell Contributors"]
 
 [workspace.dependencies]
-iced = { version = "0.14", features = ["canvas", "tokio", "advanced", "svg"] }
-iced_layershell = "0.19"
+# Linear color blending selects an sRGB surface with 8-bit alpha on Wayland.
+# The default web-colors mode can select RGB10A2, quantizing transparent edges.
+iced = { version = "0.14", default-features = false, features = ["wgpu", "tiny-skia", "thread-pool", "linux-theme-detection", "x11", "wayland", "canvas", "tokio", "advanced", "svg"] }
+iced_layershell = "0.19.1"
+# Pin winit 0.31 pre-release crates to beta.2 so iced_exdevtools 0.19.1 compiles cleanly
+# (winit-core 0.31.0-beta.3+ marked NativeKeyCode as #[non_exhaustive]).
+winit-core = "=0.31.0-beta.2"
+winit-common = "=0.31.0-beta.2"
 tokio = { version = "1", features = ["full"] }
 zbus = { version = "5", default-features = false, features = ["tokio"] }
 serde = { version = "1", features = ["derive"] }

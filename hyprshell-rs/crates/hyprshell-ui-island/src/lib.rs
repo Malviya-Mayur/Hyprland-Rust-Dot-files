@@ -1,10 +1,12 @@
+mod smooth_scroll;
+
 use chrono::{Datelike, Local, NaiveDate};
 use hyprshell_core::{
-    HubTab, IslandMode, MediaCommand, PlaybackState, PowerAction, SearchTab, ShellMessage,
+    HubTab, IslandMode, LauncherKind, MediaCommand, PlaybackState, PowerAction, ShellMessage,
     ShellState,
 };
 use hyprshell_theme::{
-    MattePalette, matte_card_style, matte_input_style, matte_progress_style,
+    MattePalette, launcher_row_style, matte_card_style, matte_input_style, matte_progress_style,
     matte_scrollable_style, matte_surface_style, pill_button_style, tile_button_style,
 };
 use iced::alignment::{Horizontal, Vertical};
@@ -15,8 +17,36 @@ use iced::widget::{
 };
 use iced::{Alignment, Element, Length, Point, Rectangle, Renderer, Size, Theme};
 
+/// Stable widget ID focused automatically via `operation::focus` when Super opens the launcher.
+pub const SEARCH_INPUT_ID: &str = "hyprshell_search_input";
+
+const RESULTS_ID: &str = "hyprshell_launcher_results";
+const RESULT_HEIGHT: f32 = 48.0;
+const ROWS_PER_PAGE: usize = 5;
+
+pub fn scroll_to_offset<Message>(offset: f32) -> iced::Task<Message> {
+    use iced::widget::operation::{scroll_to, AbsoluteOffset};
+    scroll_to(RESULTS_ID, AbsoluteOffset { x: 0.0, y: offset })
+}
+
+pub fn scroll_limit(item_count: usize) -> f32 {
+    (item_count as f32 * RESULT_HEIGHT - RESULT_HEIGHT * ROWS_PER_PAGE as f32).max(0.0)
+}
+
+pub fn selection_scroll_target(idx: usize, offset: f32) -> f32 {
+    let top = idx as f32 * RESULT_HEIGHT;
+    let bottom = top + RESULT_HEIGHT;
+    offset
+        .min(top)
+        .max(bottom - RESULT_HEIGHT * ROWS_PER_PAGE as f32)
+}
+
 pub fn view<'a>(state: &'a ShellState) -> Element<'a, ShellMessage> {
-    let island: Element<'a, ShellMessage> = match state.island_mode {
+    view_mode(state, state.island_mode)
+}
+
+pub fn view_mode<'a>(state: &'a ShellState, mode: IslandMode) -> Element<'a, ShellMessage> {
+    let island: Element<'a, ShellMessage> = match mode {
         IslandMode::Idle => view_idle(state),
         IslandMode::Hub => view_hub(state),
         IslandMode::Search => view_search(state),
@@ -27,7 +57,7 @@ pub fn view<'a>(state: &'a ShellState) -> Element<'a, ShellMessage> {
         .height(Length::Fill)
         .align_x(Horizontal::Center)
         .align_y(Vertical::Bottom)
-        .padding([0, 0, 14, 0])
+        .padding(iced::padding::bottom(14))
         .into()
 }
 
@@ -36,32 +66,27 @@ fn view_idle<'a>(state: &'a ShellState) -> Element<'a, ShellMessage> {
         Canvas::new(WaveformCanvas {
             phase: state.anim.wave_phase,
         })
-        .width(Length::Fixed(36.0))
-        .height(Length::Fixed(18.0))
+        .width(36)
+        .height(18)
         .into()
     } else {
         text(Local::now().format("%H:%M").to_string())
-            .size(12)
-            .color(MattePalette::TEXT)
+            .font(iced::Font::MONOSPACE)
+            .size(16)
             .into()
     };
-
-    let pill_inner = container(content)
-        .width(Length::Fixed(state.anim.island_width.clamp(104.0, 132.0)))
-        .height(Length::Fixed(34.0))
-        .align_x(Horizontal::Center)
-        .align_y(Vertical::Center);
-
-    let pill = button(pill_inner)
-        .padding(0)
-        .style(|_, _| button::Style {
-            background: None,
-            ..Default::default()
-        })
-        .on_press(ShellMessage::ToggleHub);
-
-    container(pill)
-        .style(|t| matte_surface_style(t, 9999.0, false))
+    let clock = button(
+        container(content)
+            .width(104)
+            .height(34)
+            .align_x(Horizontal::Center)
+            .align_y(Vertical::Center),
+    )
+    .padding(0)
+    .style(pill_button_style(false, false))
+    .on_press(ShellMessage::ToggleHub);
+    container(clock)
+        .style(|t| matte_surface_style(t, 24.0, false))
         .into()
 }
 
@@ -75,10 +100,6 @@ fn view_hub<'a>(state: &'a ShellState) -> Element<'a, ShellMessage> {
     .spacing(6);
 
     let actions = row![
-        button(text("Super").size(11))
-            .padding([5, 10])
-            .style(pill_button_style(false, false))
-            .on_press(ShellMessage::SetIslandMode(IslandMode::Search)),
         button(text("×").size(13))
             .padding([4, 9])
             .style(pill_button_style(false, false))
@@ -86,7 +107,7 @@ fn view_hub<'a>(state: &'a ShellState) -> Element<'a, ShellMessage> {
     ]
     .spacing(6);
 
-    let header = row![tabs, Space::with_width(Length::Fill), actions].align_y(Alignment::Center);
+    let header = row![tabs, Space::new().width(Length::Fill), actions].align_y(Alignment::Center);
 
     let body: Element<'a, ShellMessage> = match state.hub_tab {
         HubTab::Calendar => render_calendar(state),
@@ -95,7 +116,7 @@ fn view_hub<'a>(state: &'a ShellState) -> Element<'a, ShellMessage> {
         HubTab::Power => render_power(),
     };
 
-    let w = state.anim.island_width.clamp(420.0, 480.0);
+    let w = 472.0;
 
     container(column![header, body].spacing(12))
         .width(Length::Fixed(w))
@@ -128,7 +149,7 @@ fn render_calendar<'a>(state: &'a ShellState) -> Element<'a, ShellMessage> {
                 .color(MattePalette::ACCENT),
         ]
         .spacing(2),
-        Space::with_width(Length::Fill),
+        Space::new().width(Length::Fill),
         row![
             button(text("‹").size(13))
                 .padding([4, 9])
@@ -172,7 +193,7 @@ fn render_calendar<'a>(state: &'a ShellState) -> Element<'a, ShellMessage> {
     let mut week = row![].spacing(4);
     let mut col_idx = 0usize;
     for _ in 0..offset {
-        week = week.push(Space::with_width(Length::Fill));
+        week = week.push(Space::new().width(Length::Fill));
         col_idx += 1;
     }
 
@@ -216,7 +237,7 @@ fn render_calendar<'a>(state: &'a ShellState) -> Element<'a, ShellMessage> {
     }
     if col_idx > 0 {
         while col_idx < 7 {
-            week = week.push(Space::with_width(Length::Fill));
+            week = week.push(Space::new().width(Length::Fill));
             col_idx += 1;
         }
         grid = grid.push(week);
@@ -265,7 +286,7 @@ fn render_media<'a>(state: &'a ShellState) -> Element<'a, ShellMessage> {
                 .color(MattePalette::MUTED),
         ]
         .spacing(2),
-        Space::with_width(Length::Fill),
+        Space::new().width(Length::Fill),
         text(if playing { "Playing" } else { "Paused" })
             .size(12)
             .color(MattePalette::ACCENT),
@@ -276,7 +297,7 @@ fn render_media<'a>(state: &'a ShellState) -> Element<'a, ShellMessage> {
         text(format_mmss(player.position_secs))
             .size(11)
             .color(MattePalette::MUTED),
-        Space::with_width(Length::Fill),
+        Space::new().width(Length::Fill),
         button(text("⏮").size(13))
             .padding([6, 10])
             .style(pill_button_style(false, false))
@@ -289,7 +310,7 @@ fn render_media<'a>(state: &'a ShellState) -> Element<'a, ShellMessage> {
             .padding([6, 10])
             .style(pill_button_style(false, false))
             .on_press(ShellMessage::MediaControl(MediaCommand::Next)),
-        Space::with_width(Length::Fill),
+        Space::new().width(Length::Fill),
         text(format_mmss(player.duration_secs))
             .size(11)
             .color(MattePalette::MUTED),
@@ -322,7 +343,7 @@ fn render_monitor<'a>(state: &'a ShellState) -> Element<'a, ShellMessage> {
         column![
             row![
                 text("CPU").size(12).color(MattePalette::MUTED),
-                Space::with_width(Length::Fill),
+                Space::new().width(Length::Fill),
                 text(format!("{}%", m.cpu_percent))
                     .size(12)
                     .color(MattePalette::TEXT),
@@ -341,7 +362,7 @@ fn render_monitor<'a>(state: &'a ShellState) -> Element<'a, ShellMessage> {
         column![
             row![
                 text("RAM").size(12).color(MattePalette::MUTED),
-                Space::with_width(Length::Fill),
+                Space::new().width(Length::Fill),
                 text(format!("{:.1}/{:.0}G", m.ram_used_gb, m.ram_total_gb))
                     .size(12)
                     .color(MattePalette::TEXT),
@@ -360,7 +381,7 @@ fn render_monitor<'a>(state: &'a ShellState) -> Element<'a, ShellMessage> {
         column![
             row![
                 text("Network").size(12).color(MattePalette::MUTED),
-                Space::with_width(Length::Fill),
+                Space::new().width(Length::Fill),
                 text(m.net_iface.clone())
                     .size(12)
                     .color(MattePalette::ACCENT),
@@ -369,7 +390,7 @@ fn render_monitor<'a>(state: &'a ShellState) -> Element<'a, ShellMessage> {
                 text(format!("↓ {}", m.net_down_label))
                     .size(12)
                     .color(MattePalette::TEXT),
-                Space::with_width(Length::Fill),
+                Space::new().width(Length::Fill),
                 text(format!("↑ {}", m.net_up_label))
                     .size(12)
                     .color(MattePalette::MUTED),
@@ -385,7 +406,7 @@ fn render_monitor<'a>(state: &'a ShellState) -> Element<'a, ShellMessage> {
         column![
             row![
                 text("Disk").size(12).color(MattePalette::MUTED),
-                Space::with_width(Length::Fill),
+                Space::new().width(Length::Fill),
                 text(format!("{}/{}G", m.disk_used_gb, m.disk_total_gb))
                     .size(12)
                     .color(MattePalette::TEXT),
@@ -448,29 +469,11 @@ fn render_power<'a>() -> Element<'a, ShellMessage> {
 
 fn view_search<'a>(state: &'a ShellState) -> Element<'a, ShellMessage> {
     let items = state.filtered_launcher_entries();
-    let is_cmd = state.search_query.trim().starts_with('>');
-
-    let tabs = row![
-        search_tab_btn("All", SearchTab::All, state.search_tab, is_cmd),
-        search_tab_btn("Apps", SearchTab::Apps, state.search_tab, is_cmd),
-        search_tab_btn("Commands", SearchTab::Commands, state.search_tab, is_cmd),
-        Space::with_width(Length::Fill),
-        text(Local::now().format("%a, %b %d · %H:%M").to_string())
-            .size(11)
-            .color(MattePalette::MUTED),
-        button(text("×").size(13))
-            .padding([3, 8])
-            .style(pill_button_style(false, false))
-            .on_press(ShellMessage::SetIslandMode(IslandMode::Idle)),
-    ]
-    .spacing(6)
-    .align_y(Alignment::Center);
-
-    let mut list_col = column![].spacing(4);
+    let mut list_col = column![];
     if items.is_empty() {
         list_col = list_col.push(
             container(
-                text("No matching apps, commands, or math expressions")
+                text("No matches. Try a shorter search.")
                     .size(12)
                     .color(MattePalette::MUTED),
             )
@@ -479,38 +482,50 @@ fn view_search<'a>(state: &'a ShellState) -> Element<'a, ShellMessage> {
             .align_x(Horizontal::Center),
         );
     } else {
-        for (idx, item) in items.iter().take(12).enumerate() {
+        for (idx, item) in items.into_iter().enumerate() {
             let selected = idx == state.search_selected_idx;
+            let hint = match (item.kind, selected) {
+                (LauncherKind::Calculator, _) => "Copy".into(),
+                (_, true) => "↵".into(),
+                (LauncherKind::App, _) => "App".into(),
+                (LauncherKind::Command, _) => item.shortcut_hint,
+            };
             let row_btn = button(
                 row![
                     column![
-                        text(item.name.clone()).size(13).color(MattePalette::TEXT),
-                        text(item.description.clone())
-                            .size(11)
+                        text(item.name)
+                            .size(15)
+                            .height(20)
+                            .wrapping(text::Wrapping::None),
+                        text(item.description)
+                            .size(12)
+                            .height(16)
+                            .wrapping(text::Wrapping::None)
                             .color(MattePalette::MUTED),
                     ]
-                    .spacing(2),
-                    Space::with_width(Length::Fill),
-                    text(item.shortcut_hint.clone())
-                        .size(11)
-                        .color(MattePalette::ACCENT),
+                    .width(Length::Fill)
+                    .clip(true),
+                    text(hint).size(12).color(MattePalette::ACCENT),
                 ]
+                .spacing(10)
                 .align_y(Alignment::Center),
             )
             .width(Length::Fill)
-            .padding([8, 12])
-            .style(tile_button_style(selected))
+            .height(RESULT_HEIGHT)
+            .padding([5, 12])
+            .style(launcher_row_style(selected))
             .on_press(ShellMessage::SearchExecute(idx));
             list_col = list_col.push(row_btn);
         }
     }
 
     let input = text_input(
-        "Type \">\" for commands or math (e.g. 24 * 18)",
+        "Search apps, > commands, or = calculations",
         &state.search_query,
     )
-    .size(13)
-    .padding([11, 14])
+    .id(SEARCH_INPUT_ID)
+    .size(16)
+    .padding([10, 14])
     .style(matte_input_style)
     .on_input(ShellMessage::SearchQueryChanged)
     .on_submit(ShellMessage::SearchExecute(state.search_selected_idx));
@@ -521,19 +536,29 @@ fn view_search<'a>(state: &'a ShellState) -> Element<'a, ShellMessage> {
             .padding([8, 12])
             .style(pill_button_style(false, false))
             .on_press(ShellMessage::SearchPrefixCommand),
+        button(text("×").size(16))
+            .padding([8, 10])
+            .style(pill_button_style(false, false))
+            .on_press(ShellMessage::SetIslandMode(IslandMode::Idle)),
     ]
     .spacing(8)
     .align_y(Alignment::Center);
 
-    let w = state.anim.island_width.clamp(480.0, 560.0);
+    let w = 560.0;
 
     container(
         column![
-            tabs,
-            scrollable(list_col)
-                .height(Length::Fixed(248.0))
-                .style(matte_scrollable_style),
             search_bar,
+            Element::new(smooth_scroll::SmoothScroll::new(
+                scrollable(list_col)
+                    .id(RESULTS_ID)
+                    .height(RESULT_HEIGHT * ROWS_PER_PAGE as f32)
+                    .on_scroll(|viewport| ShellMessage::SearchScrollPosition(
+                        viewport.absolute_offset().y
+                    ))
+                    .style(matte_scrollable_style)
+                    .into(),
+            )),
         ]
         .spacing(10),
     )
@@ -541,24 +566,6 @@ fn view_search<'a>(state: &'a ShellState) -> Element<'a, ShellMessage> {
     .padding(12)
     .style(|t| matte_surface_style(t, 20.0, true))
     .into()
-}
-
-fn search_tab_btn<'a>(
-    label: &'a str,
-    tab: SearchTab,
-    current: SearchTab,
-    force_cmd: bool,
-) -> Element<'a, ShellMessage> {
-    let active = if force_cmd {
-        tab == SearchTab::Commands
-    } else {
-        tab == current
-    };
-    button(text(label).size(12))
-        .padding([4, 11])
-        .style(pill_button_style(active, false))
-        .on_press(ShellMessage::SetSearchTab(tab))
-        .into()
 }
 
 fn format_mmss(total_secs: u64) -> String {
@@ -584,12 +591,12 @@ impl canvas::Program<ShellMessage> for WaveformCanvas {
         _cursor: mouse::Cursor,
     ) -> Vec<Geometry> {
         let mut frame = canvas::Frame::new(renderer, bounds.size());
-        let bar_w = 2.6;
-        let gap = 4.5;
+        let bar_w = 2.0;
+        let gap = 2.0;
         let total_w = 5.0 * bar_w + 4.0 * gap;
         let start_x = (bounds.width - total_w) * 0.5;
         let mid_y = bounds.height * 0.5;
-        let max_heights = [14.0_f32, 18.0, 12.0, 16.0, 11.0];
+        let max_heights = [14.0_f32, 16.0, 12.0, 16.0, 11.0];
 
         for (i, max_h) in max_heights.iter().enumerate() {
             let wave = 0.35 + 0.65 * (0.5 + 0.5 * (self.phase + i as f32 * 0.85).sin());
